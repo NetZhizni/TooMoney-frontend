@@ -30,6 +30,7 @@ export const usePopupsStore = defineStore('popups', () => {
     // through, same as `transaction` does for a genuine edit.
     presetAmount?: number
     presetToAmount?: number
+    presetToCurrency?: string // see TransactionDuplicatePreset.presetToCurrency
     presetNote?: string
     presetType?: TransactionType
     presetDate?: number
@@ -45,6 +46,7 @@ export const usePopupsStore = defineStore('popups', () => {
     presetCategoryId: undefined,
     presetAmount: undefined,
     presetToAmount: undefined,
+    presetToCurrency: undefined,
     presetNote: undefined,
     presetType: undefined,
     presetDate: undefined,
@@ -60,6 +62,7 @@ export const usePopupsStore = defineStore('popups', () => {
       presetCategoryId?: string
       presetAmount?: number
       presetToAmount?: number
+      presetToCurrency?: string
       presetNote?: string
       presetType?: TransactionType
       presetDate?: number
@@ -73,6 +76,7 @@ export const usePopupsStore = defineStore('popups', () => {
     transactionForm.presetCategoryId = opts.presetCategoryId
     transactionForm.presetAmount = opts.presetAmount
     transactionForm.presetToAmount = opts.presetToAmount
+    transactionForm.presetToCurrency = opts.presetToCurrency
     transactionForm.presetNote = opts.presetNote
     transactionForm.presetType = opts.presetType
     transactionForm.presetDate = opts.presetDate

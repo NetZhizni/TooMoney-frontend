@@ -305,6 +305,7 @@
     :preset-category-id="popups.transactionForm.presetCategoryId"
     :preset-amount="popups.transactionForm.presetAmount"
     :preset-to-amount="popups.transactionForm.presetToAmount"
+    :preset-to-currency="popups.transactionForm.presetToCurrency"
     :preset-note="popups.transactionForm.presetNote"
     :preset-type="popups.transactionForm.presetType"
     :preset-date="popups.transactionForm.presetDate"

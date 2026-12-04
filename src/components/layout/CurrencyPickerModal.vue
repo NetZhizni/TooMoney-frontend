@@ -13,7 +13,10 @@ import { t } from '../../i18n'
 // reading/writing settings.baseCurrency directly — the caller owns what the
 // chosen currency actually means.
 const favorites = useFavoriteCurrenciesStore()
-const props = defineProps<{ open: boolean; selected: string; title?: string; hint?: string }>()
+// `top`: opened from inside another `top` Modal (TransactionFormModal.vue's
+// currency chips) — see Modal.vue's own `top`; without it this would open
+// underneath that form instead of over it.
+const props = defineProps<{ open: boolean; selected: string; title?: string; hint?: string; top?: boolean }>()
 const emit = defineEmits<{ close: []; select: [string] }>()
 
 const query = ref('')
@@ -44,7 +47,7 @@ function choose(code: string) {
 </script>
 
 <template>
-  <Modal :open="open" :title="title ?? t('currencyPicker.title')" @close="emit('close')">
+  <Modal :open="open" :title="title ?? t('currencyPicker.title')" :top="top" @close="emit('close')">
     <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="search" />
 
     <template v-if="favoriteList.length">

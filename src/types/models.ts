@@ -76,7 +76,11 @@ export interface Category {
   // amount field (see Transaction.toAmount) — this also replaces the old
   // per-transaction manual base-currency override, since a category's
   // currency now always resolves to *something* (the base currency, unless
-  // set otherwise).
+  // set otherwise). It may change even once the category has operations
+  // (moving abroad, say): each operation keeps the currency it was recorded
+  // in (Transaction.toCurrency). It decides nothing about how the category's
+  // totals are shown — those are always in the "Показувати суми в…" currency
+  // (see composables/useAmountInBase.ts), whatever this is.
   currency?: string | null
   // Per-category override of Settings → "Формат валюти", same convention and
   // wiring as Account.currencyDisplay above — unset/null means "use the base
@@ -105,6 +109,15 @@ export interface Transaction {
   // against a category with its own fixed `currency` (different from
   // `accountId`'s), the amount in the category's currency.
   toAmount?: number
+  // The currency `toAmount` is in — the destination account's, or the
+  // category's AS IT WAS when this was recorded: a category's currency can
+  // change later, and this keeps its older operations from being re-read in
+  // the new one. Unset whenever `toAmount` is. Also unset on a record from
+  // before this field existed (the backend fills it in for those on sync) —
+  // read it through utils/transactionAmounts.ts's toAmountCurrency rather
+  // than directly, which falls back to the destination's/category's current
+  // currency, what such a record always meant.
+  toCurrency?: string | null
   currency: string
   note?: string
   templateId?: string // set if generated from a RecurringTemplate
@@ -147,6 +160,7 @@ export interface RecurringTemplate {
   // template makes (a cross-currency transfer, or a category with its own
   // currency). Unset: the operations carry none either.
   toAmount?: number | null
+  toCurrency?: string | null // Same as Transaction.toCurrency, copied along with toAmount.
   currency: string
   note?: string
   tagIds?: string[] // copied onto every operation this template makes

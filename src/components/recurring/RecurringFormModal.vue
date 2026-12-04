@@ -68,6 +68,16 @@ function buildForm() {
 }
 
 const form = reactive(buildForm())
+
+// The currency the template's second amount was set up in — kept while that
+// amount is (picking another type, account or category clears both), so a
+// category that has since moved to another currency doesn't re-read it in
+// the new one. Same idea as TransactionFormModal.vue's recordedOrigin.
+function recordedToCurrencyOf(tpl: RecurringTemplate | null | undefined): string | null {
+  return tpl?.type !== 'transfer' && tpl?.toAmount != null ? (tpl.toCurrency ?? null) : null
+}
+const recordedToCurrency = ref(recordedToCurrencyOf(props.template))
+
 const showAccountPicker = ref<'from' | 'to' | null>(null)
 const showCategoryPicker = ref(false)
 const showTagPicker = ref(false)
@@ -79,6 +89,7 @@ watch(
   (isOpen) => {
     if (!isOpen) return
     Object.assign(form, buildForm())
+    recordedToCurrency.value = recordedToCurrencyOf(props.template)
     showAccountPicker.value = null
     showCategoryPicker.value = false
     showTagPicker.value = false
@@ -102,7 +113,8 @@ const kindForCategories = computed(() => (form.type === 'income' ? 'income' : 'e
 const otherCurrency = computed(() => {
   if (form.type === 'transfer') return destAccount.value && destAccount.value.currency !== currency.value ? destAccount.value.currency : null
   if (!selectedCategory.value) return null
-  const categoryCurrency = resolveCategoryCurrency(selectedCategory.value, settings.baseCurrency, transactions.all)
+  const categoryCurrency =
+    recordedToCurrency.value ?? resolveCategoryCurrency(selectedCategory.value, settings.baseCurrency, transactions.all)
   return categoryCurrency !== currency.value ? categoryCurrency : null
 })
 
@@ -156,20 +168,26 @@ function setType(type: TransactionType) {
   form.type = type
   form.categoryId = ''
   form.subcategoryId = ''
-  form.toAmount = null
+  clearToAmount()
 }
 
 function selectAccount(id: string) {
   if (showAccountPicker.value === 'to') form.toAccountId = id
   else form.accountId = id
-  form.toAmount = null
+  clearToAmount()
   showAccountPicker.value = null
 }
 
 function selectCategory(id: string) {
   form.categoryId = id
   form.subcategoryId = ''
+  clearToAmount()
+}
+
+/** The second amount no longer fits what the template now points at — and a new one is entered in the current currencies. */
+function clearToAmount() {
   form.toAmount = null
+  recordedToCurrency.value = null
 }
 
 function pickSubcategory(id: string) {
@@ -240,6 +258,7 @@ async function submit() {
     subcategoryId: form.type !== 'transfer' ? form.subcategoryId || null : null,
     amount: form.amount,
     toAmount: otherCurrency.value && form.toAmount ? form.toAmount : null,
+    toCurrency: otherCurrency.value && form.toAmount ? otherCurrency.value : null,
     currency: currency.value,
     note: form.note.trim() || undefined,
     tagIds: [...form.tagIds],

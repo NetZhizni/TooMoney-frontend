@@ -1,4 +1,18 @@
 import type { PeriodGranularity } from '../stores/period'
+import type { Budget } from '../types/models'
+import type { Convert } from './transactionAmounts'
+
+/**
+ * A budget's amount in `currency` — its category's current one. As set,
+ * unless it was set before the category changed currency (see
+ * Category.currency): then converted at today's rate, since a budget is a
+ * target to measure against now rather than a figure from the past. Rounded
+ * to cents, the precision it's entered with.
+ */
+export function budgetAmountIn(b: Pick<Budget, 'amount' | 'currency'>, currency: string, convert: Convert): number {
+  if (!b.currency || b.currency === currency) return b.amount
+  return Math.round(convert(b.amount, b.currency, currency) * 100) / 100
+}
 
 export interface BudgetProgress {
   pct: number // 0..100, rounded and clamped

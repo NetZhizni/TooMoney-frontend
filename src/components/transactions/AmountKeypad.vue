@@ -211,16 +211,27 @@ function emitSecondary() {
   emit('update:dualValue', secondary.hasAnyInput ? Math.round(secondary.resolvedValue * 100) / 100 : undefined)
 }
 
+// A secondary amount handed in already filled (`dual.value` — an operation
+// reopened for editing, a duplicate, a recurring template's figures) is a
+// recorded figure, e.g. the price actually paid in another currency, not a
+// conversion. The rate arriving (the parent resolves it asynchronously, after
+// this mounts) or changing (another date) must not quietly replace it; it
+// starts following again once the primary amount or the secondary tile's
+// currency changes, since then it no longer describes the same thing.
+let keepsRecordedSecondary = props.dual?.value != null
+
 // Keeps the untouched secondary tile tracking the primary one, converted at
 // `dual.rate` — re-runs whenever the primary amount changes (every keypress)
 // or the rate itself changes (parent re-resolves it on date/currency
 // changes). Once the user has typed into the secondary tile directly, it
 // stops following and only the primary tile's own edits still emit.
 watch(
-  () => (props.dual ? ([primary.resolvedValue, props.dual.rate] as const) : null),
-  (next) => {
+  () => (props.dual ? ([primary.resolvedValue, props.dual.rate, props.dual.currency] as const) : null),
+  (next, prev) => {
     if (!next || secondaryTouched.value) return
-    const [primaryValue, rate] = next
+    const [primaryValue, rate, currency] = next
+    if (!prev || primaryValue !== prev[0] || currency !== prev[2]) keepsRecordedSecondary = false
+    if (keepsRecordedSecondary) return
     secondary.setValue(Math.round(primaryValue * (rate ?? 1) * 100) / 100)
     emitSecondary()
   },

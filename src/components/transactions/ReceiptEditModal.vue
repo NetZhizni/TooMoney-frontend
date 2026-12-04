@@ -628,6 +628,7 @@ function requestDeleteItem(tx: Transaction) {
     :preset-category-id="duplicatingPreset?.presetCategoryId"
     :preset-amount="duplicatingPreset?.presetAmount"
     :preset-to-amount="duplicatingPreset?.presetToAmount"
+    :preset-to-currency="duplicatingPreset?.presetToCurrency"
     :preset-note="duplicatingPreset?.presetNote"
     :preset-date="duplicatingPreset?.presetDate"
     @close="closeDuplicate"

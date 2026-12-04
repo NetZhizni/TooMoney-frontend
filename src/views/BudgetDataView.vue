@@ -8,15 +8,13 @@ import { useSettingsStore } from '../stores/settings'
 import { useViewAsStore } from '../stores/viewAs'
 import { useProfilesStore } from '../stores/profiles'
 import { useAuthStore } from '../stores/auth'
-import { useBaseCurrency } from '../composables/useBaseCurrency'
+import { useAmountInBase } from '../composables/useAmountInBase'
 import Segmented from '../components/common/Segmented.vue'
 import CategoryBudgetIcon from '../components/categories/CategoryBudgetIcon.vue'
 import AmountEntryModal from '../components/common/AmountEntryModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
-import { monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey, proratedBudgetAmount, roundToNiceAmount } from '../utils/budget'
+import { budgetAmountIn, monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey, proratedBudgetAmount, roundToNiceAmount } from '../utils/budget'
 import { formatMoney, startOfMonth, endOfMonth, MONTHS_GENITIVE } from '../utils/format'
-import { resolveCategoryCurrency } from '../utils/currencies'
-import { categoryCurrencyAmount } from '../utils/transactionAmounts'
 import { t } from '../i18n'
 import type { Budget, Category, CategoryKind, Transaction } from '../types/models'
 
@@ -28,7 +26,13 @@ const settings = useSettingsStore()
 const viewAs = useViewAsStore()
 const profiles = useProfilesStore()
 const authStore = useAuthStore()
-const baseCurrency = useBaseCurrency()
+// Every amount on this page — spent, budgeted, remaining, and the keypad a
+// budget is entered with — is in the currency chosen in "Показувати суми
+// в…" (the base currency), same as CategoriesDataView.vue: one currency for
+// every category, so a kind's rows and its totals add up. A budget keeps the
+// currency it was entered in (Budget.currency) and is converted for display
+// once another one is chosen — see utils/budget.ts's budgetAmountIn.
+const baseCurrency = useAmountInBase()
 
 const readOnly = computed(() => viewAs.isReadOnly)
 const isAll = computed(() => viewAs.mode === 'all')
@@ -45,10 +49,6 @@ const incomeCategories = computed(() => categories.topLevel('income'))
 // and means switching the toggle never needs to recompute them.
 const allVisibleCategories = computed(() => [...expenseCategories.value, ...incomeCategories.value])
 
-function currencyFor(c: Category): string {
-  return resolveCategoryCurrency(c, settings.baseCurrency, transactions.all)
-}
-
 // --- spent so far this month, per top-level category (rolled up with its subcategories) ---
 // Same shape as CategoriesDataView.vue's own directTotals/rolledTotals, but
 // factored into plain functions of an arbitrary transaction list rather than
@@ -59,8 +59,7 @@ function directTotalsFor(txs: Transaction[]): Record<string, number> {
   for (const tx of txs) {
     const id = tx.subcategoryId ?? tx.categoryId
     if (!id) continue
-    const categoryCurrency = resolveCategoryCurrency(categories.byId(tx.categoryId), settings.baseCurrency, transactions.all)
-    map[id] = (map[id] ?? 0) + categoryCurrencyAmount(tx, categoryCurrency, baseCurrency.toBase)
+    map[id] = (map[id] ?? 0) + baseCurrency.amountInBase(tx)
   }
   return map
 }
@@ -118,9 +117,14 @@ function myBudget(categoryId: string): Budget | undefined {
   return editMonthKey.value ? budgets.forCategory(categoryId, editMonthKey.value) : undefined
 }
 
+/** `b.amount` in the shown currency — see utils/budget.ts's budgetAmountIn. */
+function budgetAmount(b: Budget): number {
+  return budgetAmountIn(b, baseCurrency.code, baseCurrency.convert)
+}
+
 /** Sum across every row for a category in one specific month — the whole family's combined limit in "Всі" mode, otherwise just the one row's own amount. */
 function monthlyTotalAmount(categoryId: string, month: string): number {
-  return budgets.forMonth(month).filter((b) => b.categoryId === categoryId).reduce((s, b) => s + b.amount, 0)
+  return budgets.forMonth(month).filter((b) => b.categoryId === categoryId).reduce((s, b) => s + budgetAmount(b), 0)
 }
 
 /**
@@ -135,11 +139,11 @@ function displayBudgetAmount(categoryId: string): number {
   return proratedBudgetAmount(
     period,
     (month) => monthlyTotalAmount(categoryId, month),
-    () => budgets.all.filter((b) => b.categoryId === categoryId).reduce((s, b) => s + b.amount, 0),
+    () => budgets.all.filter((b) => b.categoryId === categoryId).reduce((s, b) => s + budgetAmount(b), 0),
   )
 }
 
-/** `budget - spent`, in the category's own currency (both sides already are). Positive = still within it / short of the goal; negative = past it. */
+/** `budget - spent`, in the shown currency (both sides already are). Positive = still within it / short of the goal; negative = past it. */
 function remainingOf(categoryId: string): number {
   return displayBudgetAmount(categoryId) - (rolledTotals.value[categoryId] ?? 0)
 }
@@ -158,7 +162,10 @@ function pctFor(categoryId: string): number | null {
 
 const myAmountByCategory = computed<Record<string, number | undefined>>(() => {
   const map: Record<string, number | undefined> = {}
-  for (const c of allVisibleCategories.value) map[c.id] = myBudget(c.id)?.amount
+  for (const c of allVisibleCategories.value) {
+    const mine = myBudget(c.id)
+    map[c.id] = mine ? budgetAmount(mine) : undefined
+  }
   return map
 })
 
@@ -209,7 +216,7 @@ const suggestionByCategory = computed<Record<string, BudgetSuggestion | undefine
     if (myAmountByCategory.value[c.id] != null) continue
     const prev = budgets.forCategory(c.id, previousMonth.value)
     if (prev) {
-      map[c.id] = { amount: prev.amount, source: 'previous' }
+      map[c.id] = { amount: budgetAmount(prev), source: 'previous' }
       continue
     }
     const forecast = forecastByCategory.value[c.id]
@@ -230,7 +237,7 @@ function membersFor(categoryId: string): MemberAmount[] {
   return budgetsForCategory(categoryId)
     .map((b) => ({
       name: b.ownerId === authStore.uid ? t('layout.userSwitcher.you') : (profiles.byId(b.ownerId)?.displayName ?? '—'),
-      amount: b.amount,
+      amount: budgetAmount(b),
       isSelf: b.ownerId === authStore.uid,
     }))
     .sort((a, b) => Number(b.isSelf) - Number(a.isSelf))
@@ -245,16 +252,13 @@ interface KindSection {
   remainingBad: boolean
 }
 
-// Totals here are normalized to the base currency (see baseCurrency.toBase)
-// at TODAY's rate, planned and actual alike, so the two stay comparable —
-// since a kind's categories can each be in their own currency — unlike
-// remainingOf() above, which stays in one category's own currency. Every
-// category of the kind gets a row — no more a separate compact grid for ones
-// with nothing tracked yet (see CategoryTile.vue for that pattern instead,
-// used on the Categories page).
+// Every row is already in the shown currency, so a kind's totals are plain
+// sums. Every category of the kind gets a row — no more a separate compact
+// grid for ones with nothing tracked yet (see CategoryTile.vue for that
+// pattern instead, used on the Categories page).
 function buildSection(kind: CategoryKind, list: Category[]): KindSection {
-  const plannedTotal = list.reduce((s, c) => s + baseCurrency.toBase(displayBudgetAmount(c.id), currencyFor(c)), 0)
-  const actualTotal = list.reduce((s, c) => s + baseCurrency.toBase(rolledTotals.value[c.id] ?? 0, currencyFor(c)), 0)
+  const plannedTotal = list.reduce((s, c) => s + displayBudgetAmount(c.id), 0)
+  const actualTotal = list.reduce((s, c) => s + (rolledTotals.value[c.id] ?? 0), 0)
   const remaining = plannedTotal - actualTotal
   return {
     kind,
@@ -275,12 +279,8 @@ const activeSection = computed<KindSection>(() =>
 // is currently open — the whole point is comparing both at once instead of
 // having to flip back and forth. Budgeted amounts only (not actual spend),
 // same as everything else buildSection's plannedTotal already covers.
-const expensePlannedTotal = computed(() =>
-  expenseCategories.value.reduce((s, c) => s + baseCurrency.toBase(displayBudgetAmount(c.id), currencyFor(c)), 0),
-)
-const incomePlannedTotal = computed(() =>
-  incomeCategories.value.reduce((s, c) => s + baseCurrency.toBase(displayBudgetAmount(c.id), currencyFor(c)), 0),
-)
+const expensePlannedTotal = computed(() => expenseCategories.value.reduce((s, c) => s + displayBudgetAmount(c.id), 0))
+const incomePlannedTotal = computed(() => incomeCategories.value.reduce((s, c) => s + displayBudgetAmount(c.id), 0))
 const projectedBalance = computed(() => incomePlannedTotal.value - expensePlannedTotal.value)
 
 // --- copy from previous month ---
@@ -320,11 +320,11 @@ function openEntry(c: Category) {
 // starting from zero.
 const entryInitialValue = computed(() => {
   if (!activeCategory.value) return null
-  const existing = myBudget(activeCategory.value.id)?.amount
-  if (existing != null) return existing
+  const existing = myBudget(activeCategory.value.id)
+  if (existing) return budgetAmount(existing)
   return suggestionByCategory.value[activeCategory.value.id]?.amount ?? null
 })
-const entryCurrency = computed(() => (activeCategory.value ? currencyFor(activeCategory.value) : settings.baseCurrency))
+const entryCurrency = computed(() => baseCurrency.code)
 
 async function handleEntryConfirm(amount: number) {
   const c = activeCategory.value
@@ -362,7 +362,7 @@ const quickSuggestions = computed<QuickSuggestion[]>(() => {
   if (!c) return []
   const list: QuickSuggestion[] = []
   const prev = previousMonth.value ? budgets.forCategory(c.id, previousMonth.value) : undefined
-  if (prev) list.push({ key: 'previous', label: t('budget.quickPrevious'), amount: prev.amount })
+  if (prev) list.push({ key: 'previous', label: t('budget.quickPrevious'), amount: budgetAmount(prev) })
   const current = rolledTotals.value[c.id] ?? 0
   if (current > 0) list.push({ key: 'current', label: t('budget.quickCurrent'), amount: current })
   const forecast = forecastByCategory.value[c.id]
@@ -435,17 +435,17 @@ async function quickApply(amount: number) {
         <CategoryBudgetIcon :icon="c.icon" :color="c.color" :pct="pctFor(c.id)" :size="44" />
         <div class="row-main">
           <span class="row-name">{{ c.name }}</span>
-          <span class="row-spent">{{ formatMoney(rolledTotals[c.id] ?? 0, currencyFor(c), { currencyDisplay: c.currencyDisplay }) }}</span>
+          <span class="row-spent">{{ formatMoney(rolledTotals[c.id] ?? 0, settings.baseCurrency) }}</span>
           <span v-if="isAll && membersFor(c.id).length" class="row-members">
-            {{ membersFor(c.id).map((m) => `${m.name}: ${formatMoney(m.amount, currencyFor(c), { currencyDisplay: c.currencyDisplay })}`).join(' · ') }}
+            {{ membersFor(c.id).map((m) => `${m.name}: ${formatMoney(m.amount, settings.baseCurrency)}`).join(' · ') }}
           </span>
         </div>
         <div class="row-aside">
           <template v-if="displayBudgetAmount(c.id) > 0">
             <span class="row-remaining" :class="{ bad: isBad(c) }">
-              {{ formatMoney(remainingOf(c.id), currencyFor(c), { currencyDisplay: c.currencyDisplay }) }}
+              {{ formatMoney(remainingOf(c.id), settings.baseCurrency) }}
             </span>
-            <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(displayBudgetAmount(c.id), currencyFor(c), { currencyDisplay: c.currencyDisplay }) }) }}</span>
+            <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(displayBudgetAmount(c.id), settings.baseCurrency) }) }}</span>
           </template>
           <template v-else>
             <span class="row-remaining row-remaining--empty">—</span>
@@ -461,7 +461,6 @@ async function quickApply(amount: number) {
     :title="activeCategory?.name ?? ''"
     :initial-value="entryInitialValue"
     :currency="entryCurrency"
-    :currency-display="activeCategory?.currencyDisplay"
     :label="t('categories.detail.monthlyBudget')"
     :accent-color="activeCategory?.color"
     @close="showEntry = false"
@@ -476,7 +475,7 @@ async function quickApply(amount: number) {
         @click="quickApply(s.amount)"
       >
         <span class="quick-title">{{ s.label }}</span>
-        <span class="quick-sub">{{ formatMoney(s.amount, entryCurrency, { currencyDisplay: activeCategory?.currencyDisplay }) }}</span>
+        <span class="quick-sub">{{ formatMoney(s.amount, entryCurrency) }}</span>
       </button>
     </div>
   </AmountEntryModal>

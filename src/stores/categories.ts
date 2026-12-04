@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { db } from '../db/schema'
 import { useSyncedCollection } from '../db/useSyncedCollection'
 import { newId } from '../utils/id'
+import { resolveCategoryCurrency } from '../utils/currencies'
 import { useAuthStore } from './auth'
 import { useSettingsStore } from './settings'
 import { useTransactionsStore } from './transactions'
@@ -243,8 +244,15 @@ export const useCategoriesStore = defineStore('categories', () => {
 
     const myUid = authStore.uid
     const transactions = useTransactionsStore()
+    // A second amount stays in the currency it was recorded in — the
+    // source's — rather than being re-read in the target's; spelled out on
+    // a record from before toCurrency existed (see Transaction.toCurrency).
+    const sourceCurrency = resolveCategoryCurrency(source, useSettingsStore().baseCurrency, transactions.all)
     for (const tx of transactions.all.filter((row) => row.ownerId === myUid && (row.categoryId === sourceId || row.subcategoryId === sourceId))) {
-      if (tx.categoryId === sourceId) await transactions.update(tx.id, { categoryId: targetId })
+      if (tx.categoryId === sourceId) {
+        const toCurrency = tx.toAmount != null ? (tx.toCurrency ?? sourceCurrency) : tx.toCurrency
+        await transactions.update(tx.id, { categoryId: targetId, toCurrency })
+      }
       if (tx.subcategoryId === sourceId) await transactions.update(tx.id, { subcategoryId: targetId })
     }
     const budgets = useBudgetsStore()

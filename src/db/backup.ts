@@ -152,6 +152,7 @@ function synthesizeTransferCategoriesCore(
       subcategoryId: null,
       toAccountId: undefined,
       toAmount: undefined,
+      toCurrency: undefined,
       templateId: undefined,
     })
   }
@@ -175,6 +176,7 @@ function synthesizeTransferCategoriesCore(
       subcategoryId: null,
       toAccountId: undefined,
       toAmount: undefined,
+      toCurrency: undefined,
       templateId: undefined,
     })
   }

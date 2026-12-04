@@ -13,6 +13,7 @@ import { useBaseCurrency } from '../composables/useBaseCurrency'
 import { isFinished, occurrencesBetween, scheduledNext } from '../db/recurring'
 import { endOfMonth, formatDate, formatMoney } from '../utils/format'
 import { TRANSFER_CATEGORY_COLOR } from '../utils/transferAnalytics'
+import { recordedCategorySideCurrency } from '../utils/transactionAmounts'
 import { recurrenceLabel } from '../utils/recurrence'
 import { t } from '../i18n'
 import type { MessageKey } from '../i18n'
@@ -84,6 +85,9 @@ function book(tpl: RecurringTemplate, date: number) {
     presetCategoryId: tpl.subcategoryId ?? tpl.categoryId,
     presetAmount: tpl.amount,
     presetToAmount: tpl.toAmount ?? undefined,
+    // Booked in the currencies the template was set up with, same as an
+    // occurrence it books on its own (see db/recurring.ts).
+    presetToCurrency: recordedCategorySideCurrency(tpl),
     presetNote: tpl.note,
     presetDate: date,
     presetTagIds: tpl.tagIds,

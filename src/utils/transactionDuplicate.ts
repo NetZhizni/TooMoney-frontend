@@ -1,3 +1,4 @@
+import { recordedCategorySideCurrency } from './transactionAmounts'
 import type { Transaction, TransactionType } from '../types/models'
 
 /**
@@ -23,6 +24,11 @@ export interface TransactionDuplicatePreset {
   presetCategoryId?: string
   presetAmount: number
   presetToAmount?: number
+  // The currency the original's category side was recorded in — the copy
+  // keeps it until its type, category or account is changed (see
+  // TransactionFormModal.vue's recordedOrigin), rather than re-reading
+  // `presetToAmount` in whatever currency the category has moved to since.
+  presetToCurrency?: string
   presetNote?: string
   presetDate: number
 }
@@ -35,6 +41,7 @@ export function duplicatePresetFrom(tx: Transaction): TransactionDuplicatePreset
     presetCategoryId: tx.subcategoryId ?? tx.categoryId ?? undefined,
     presetAmount: tx.amount,
     presetToAmount: tx.toAmount,
+    presetToCurrency: recordedCategorySideCurrency(tx),
     presetNote: tx.note,
     presetDate: tx.date,
   }

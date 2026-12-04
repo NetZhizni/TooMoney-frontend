@@ -4,29 +4,87 @@ import type { Transaction } from '../types/models'
 /** `amount` in `currency` → the base currency, at the rate of `when`'s day (today's if omitted) — composables/useBaseCurrency.ts's `toBase`. */
 export type ToBase = (amount: number, currency: string, when?: number) => number
 
+/** `amount` in `from` → `to`, at the rate of `when`'s day (today's if omitted) — composables/useBaseCurrency.ts's `convert`. */
+export type Convert = (amount: number, from: string, to: string, when?: number) => number
+
 /**
- * A transaction's contribution expressed in its OWN category's currency —
- * used for Categories analytics (see CategoriesDataView.vue), which per-spec
- * shows amounts in the category's own currency rather than normalizing to the
- * base currency. Only meaningful for expense/income (a transfer has no category).
- *
- * When the account's currency matches `categoryCurrency`, `t.amount` already
- * IS that currency. When it doesn't, `t.toAmount` normally already holds the
- * category-currency side (the same dual-calculator value
- * TransactionFormModal.vue's `isCrossCurrencyCategory` collects) — except on
- * a transaction saved before this category had this currency (or before
- * per-category currencies existed at all), which has no such figure
- * recorded. `toBase` is the fallback for exactly that gap: converting the
- * native amount at the operation's own day rate is right whenever
- * `categoryCurrency` is the base currency (the common case for a category
- * that was never given an explicit one — see resolveCategoryCurrency), and
- * only an approximation on the rarer legacy row against a category with
- * some OTHER explicit currency.
+ * The currency a transaction's (or recurring template's) `toAmount` is in —
+ * see Transaction.toCurrency. `current` is the destination account's (a
+ * transfer) or the category's (an expense/income) CURRENT currency, only
+ * asked for when the record itself doesn't say: one from before toCurrency
+ * existed, which always meant exactly that. `undefined` when there's no
+ * `toAmount` at all.
  */
-export function categoryCurrencyAmount(t: Transaction, categoryCurrency: string, toBase: ToBase): number {
-  if (categoryCurrency === t.currency) return Math.abs(t.amount)
-  if (t.toAmount != null) return Math.abs(t.toAmount)
-  return Math.abs(toBase(t.amount, t.currency, t.date))
+export function toAmountCurrency(
+  t: { toAmount?: number | null; toCurrency?: string | null },
+  current: () => string | undefined,
+): string | undefined {
+  if (t.toAmount == null) return undefined
+  return t.toCurrency || current()
+}
+
+/**
+ * The currency an expense/income's category side was recorded in: its
+ * second amount's (`toCurrency`) when it has one, else the account's own —
+ * a single-currency operation, recorded while the category was in that
+ * currency (or before a second figure was ever asked for). What
+ * TransactionFormModal.vue keeps showing an operation in when it's reopened
+ * (edited, duplicated, or booked from a recurring template) unchanged, even
+ * after its category has moved to another currency. `undefined` for a
+ * transfer, and for a legacy second amount that doesn't say — that one
+ * always meant the category's current currency.
+ */
+export function recordedCategorySideCurrency(t: {
+  type: Transaction['type']
+  currency: string
+  toAmount?: number | null
+  toCurrency?: string | null
+}): string | undefined {
+  if (t.type === 'transfer') return undefined
+  return t.toAmount != null ? t.toCurrency || undefined : t.currency
+}
+
+/**
+ * The figure an expense/income was recorded at on its category's side: its
+ * second amount, in the currency recorded with it, when that's another
+ * currency than the account's (the price paid abroad, say), else the
+ * account-side amount. Always exact, never converted — what a category's
+ * per-currency breakdown sums (see CategoryDetailModal.vue), next to its
+ * total converted into the shown currency. `categoryCurrency` is only asked
+ * for a legacy second amount that doesn't carry its own currency (see
+ * toAmountCurrency).
+ */
+export function categorySideAmount(
+  t: Transaction,
+  categoryCurrency: () => string | undefined,
+): { amount: number; currency: string } {
+  const recorded = toAmountCurrency(t, categoryCurrency)
+  if (t.toAmount != null && recorded && recorded !== t.currency) return { amount: Math.abs(t.toAmount), currency: recorded }
+  return { amount: Math.abs(t.amount), currency: t.currency }
+}
+
+/**
+ * Up to `limit` distinct currencies operations filed under `categoryId` were
+ * recorded in on the category's side (see categorySideAmount), in the order
+ * `transactions` come in — pass them newest first to get the most recently
+ * used first. What TransactionFormModal.vue offers as quick currency choices
+ * after the category's main one: a move or a trip shows up there by itself.
+ */
+export function recentCategorySideCurrencies(
+  transactions: Transaction[],
+  categoryId: string,
+  categoryCurrency: () => string | undefined,
+  limit = 3,
+): string[] {
+  const found: string[] = []
+  if (!categoryId) return found
+  for (const t of transactions) {
+    if (t.type === 'transfer' || t.categoryId !== categoryId) continue
+    const { currency } = categorySideAmount(t, categoryCurrency)
+    if (!found.includes(currency)) found.push(currency)
+    if (found.length >= limit) break
+  }
+  return found
 }
 
 /**
@@ -46,16 +104,17 @@ export function nativeSignedAmount(t: Transaction, viewerUid: string | null): nu
 }
 
 /**
- * The "other side" of a two-currency operation: a cross-currency transfer's
- * destination account currency, or an expense/income's own category
- * currency — alongside the exact amount recorded for it (`toAmount`),
- * collected by TransactionFormModal.vue's isCrossCurrencyTransfer /
- * isCrossCurrencyCategory. `null` when there isn't one (same-currency
- * operation, or a legacy row saved before this was tracked — the
- * `toAmount == null` guard: never fabricated by reusing the primary amount
- * under a different currency's label, which would silently imply a false
- * 1:1 parity). `destinationCurrency`/`categoryCurrency` are resolvers the
- * caller already has (account/category lookups differ per view).
+ * The "other side" of a two-currency operation: the exact amount recorded
+ * for a cross-currency transfer's destination, or for an expense/income's
+ * category (`toAmount`, collected by TransactionFormModal.vue's
+ * isCrossCurrencyTransfer / isCrossCurrencyCategory), in the currency it was
+ * recorded in (see toAmountCurrency). `null` when there isn't one
+ * (same-currency operation, or a legacy row saved before this was tracked —
+ * the `toAmount == null` guard: never fabricated by reusing the primary
+ * amount under a different currency's label, which would silently imply a
+ * false 1:1 parity). `destinationCurrency`/`categoryCurrency` are resolvers
+ * the caller already has (account/category lookups differ per view), only
+ * consulted for a record that doesn't carry its own `toCurrency`.
  */
 export function otherCurrencyAmount(
   t: Transaction,
@@ -63,14 +122,11 @@ export function otherCurrencyAmount(
   categoryCurrency: (categoryId: string | undefined) => string | undefined,
 ): { amount: number; currency: string } | null {
   if (t.toAmount == null) return null
-  if (t.type === 'transfer') {
-    const dest = destinationCurrency(t.toAccountId)
-    if (!dest || dest === t.currency) return null
-    return { amount: t.toAmount, currency: dest }
-  }
-  const cat = categoryCurrency(t.categoryId)
-  if (!cat || cat === t.currency) return null
-  return { amount: t.toAmount, currency: cat }
+  const currency = toAmountCurrency(t, () =>
+    t.type === 'transfer' ? destinationCurrency(t.toAccountId) : categoryCurrency(t.categoryId),
+  )
+  if (!currency || currency === t.currency) return null
+  return { amount: t.toAmount, currency }
 }
 
 /**

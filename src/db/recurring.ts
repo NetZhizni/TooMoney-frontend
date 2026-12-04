@@ -134,6 +134,7 @@ export function occurrenceTransaction(
     subcategoryId: template.subcategoryId ?? null,
     amount: template.amount,
     toAmount: template.toAmount ?? undefined,
+    toCurrency: template.toAmount != null ? (template.toCurrency ?? undefined) : undefined,
     currency: template.currency,
     note: template.note,
     templateId: template.id,

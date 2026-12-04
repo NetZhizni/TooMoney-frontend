@@ -28,7 +28,7 @@
   import { formatMoney, dayHeader, type CurrencyDisplayStyle } from '../utils/format'
   import { resolveAccountLabel } from '../utils/accountLabel'
   import { resolveCategoryCurrency } from '../utils/currencies'
-  import { nativeSignedAmount, signedAmountInCurrency } from '../utils/transactionAmounts'
+  import { nativeSignedAmount, signedAmountInCurrency, toAmountCurrency } from '../utils/transactionAmounts'
   import { TRANSFER_CATEGORY_COLOR } from '../utils/transferAnalytics'
   import { isMergeable as isMergeableTx } from '../utils/receiptMerge'
   import { t } from '../i18n'
@@ -376,10 +376,18 @@
       if (!dest || dest.currency === t.currency) return null
       return { amount: t.toAmount, currency: dest.currency, currencyDisplay: dest.currencyDisplay }
     }
+    // In the currency it was recorded in, which needn't be the category's
+    // current one — see Transaction.toCurrency. The category's own display
+    // override only applies while it's still that category's currency.
     const category = categories.byId(t.categoryId)
     const categoryCurrency = resolveCategoryCurrency(category, settings.baseCurrency, transactions.all)
-    if (categoryCurrency === t.currency) return null
-    return { amount: t.toAmount, currency: categoryCurrency, currencyDisplay: category?.currencyDisplay }
+    const currency = toAmountCurrency(t, () => categoryCurrency)
+    if (!currency || currency === t.currency) return null
+    return {
+      amount: t.toAmount,
+      currency,
+      currencyDisplay: currency === categoryCurrency ? category?.currencyDisplay : undefined,
+    }
   }
 
   /** The source account's own amount/currency/display — what `primaryAmount`/`secondaryAmount` fall back to below. */

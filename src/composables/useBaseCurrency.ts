@@ -74,17 +74,26 @@ export function useBaseCurrency() {
     return undefined
   }
 
-  /** `amount` in `currency` → its equivalent in the current base currency, at `when`'s day rate (today's if omitted). */
-  function toBase(amount: number, currency: string, when?: number): number {
-    const base = code.value
-    if (currency === base) return amount
+  /**
+   * `amount` in `from` → its equivalent in `to`, at `when`'s day rate
+   * (today's if omitted) — same loading and fallbacks as toBase, for
+   * converting between two arbitrary currencies (a budget set in a currency
+   * no longer shown — see utils/budget.ts's budgetAmountIn).
+   */
+  function convert(amount: number, from: string, to: string, when?: number): number {
+    if (from === to) return amount
     void version.value // re-run the caller once newly loaded snapshots are applied
     const todayKey = snapshotKey(Date.now())
     const key = when == null ? todayKey : snapshotKey(when)
     const snapshot = snapshotFor(key) ?? (key === todayKey ? undefined : snapshotFor(todayKey))
-    const rate = snapshot ? crossRate(snapshot, currency, base) : null
+    const rate = snapshot ? crossRate(snapshot, from, to) : null
     return amount * (rate ?? 1)
   }
 
-  return reactive({ code, toBase })
+  /** `amount` in `currency` → its equivalent in the current base currency, at `when`'s day rate (today's if omitted). */
+  function toBase(amount: number, currency: string, when?: number): number {
+    return convert(amount, currency, code.value, when)
+  }
+
+  return reactive({ code, toBase, convert })
 }

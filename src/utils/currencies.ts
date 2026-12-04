@@ -229,6 +229,40 @@ export const COMMON_CURRENCIES = [
 ]
 
 /**
+ * The currency chips TransactionFormModal.vue offers for an expense/income's
+ * category side, in a stable order so a chip never jumps when it's tapped:
+ * the category's main currency, then the ones its operations were recently
+ * recorded in, the account's own (picking it means no conversion — a single
+ * amount), then the favourites — no repeats, at most `max`. The `active` one
+ * (picked through "Інша…", or recorded on the operation being edited) is
+ * always among them: slotted in right after the main currency when it
+ * otherwise wouldn't be.
+ */
+export function currencyChoices({
+  main,
+  recent,
+  account,
+  favorites,
+  active,
+  max = 6,
+}: {
+  main: string | undefined
+  recent: string[]
+  account: string
+  favorites: string[]
+  active: string | undefined
+  max?: number
+}): string[] {
+  const list: string[] = []
+  for (const code of [main, ...recent, account, ...favorites]) {
+    if (code && !list.includes(code)) list.push(code)
+  }
+  const shown = list.slice(0, max)
+  if (active && !shown.includes(active)) shown.splice(shown.length ? 1 : 0, 0, active)
+  return shown.slice(0, max)
+}
+
+/**
  * A category's currency is mandatory going forward (CategoryFormModal.vue
  * always saves one) — but the field stays nullable in Category itself to
  * tolerate rows saved before that was true. Use this instead of reading

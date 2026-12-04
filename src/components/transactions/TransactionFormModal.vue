@@ -27,6 +27,10 @@ import { advance } from '../../db/recurring'
 import { dateFromKey, dateKey, endOfDay, formatMoney, fullDateLabel } from '../../utils/format'
 import { resolveAccountLabel, accountGroupLabel } from '../../utils/accountLabel'
 import { resolveCategoryCurrency } from '../../utils/currencies'
+import { recentCategorySideCurrencies, recordedCategorySideCurrency } from '../../utils/transactionAmounts'
+import { currencyChoices } from '../../utils/currencies'
+import { useFavoriteCurrenciesStore } from '../../stores/favoriteCurrencies'
+import CurrencyPickerModal from '../layout/CurrencyPickerModal.vue'
 import { TRANSFER_CATEGORY_COLOR } from '../../utils/transferAnalytics'
 import { duplicatePresetFrom, type TransactionDuplicatePreset } from '../../utils/transactionDuplicate'
 import { recurrenceLabel } from '../../utils/recurrence'
@@ -55,6 +59,10 @@ const props = defineProps<{
   // "Дублювати" (handleDuplicate), яке передає їх через popups.ts.
   presetToAccountId?: string
   presetToAmount?: number
+  // Валюта, в якій оригінал (дубльована операція чи шаблон) записав свою
+  // "категорійну" суму — копія зберігає її, доки не змінено тип, категорію чи
+  // рахунок (див. recordedOrigin нижче).
+  presetToCurrency?: string
   // Разом з presetAmount/presetNote/... — тримає нову операцію в тій самій
   // групі "чек", якщо форму відкрито через "Редагувати" на розпізнаному
   // драфті (див. ReceiptEditModal.vue). Може бути ще не заведеним у БД чеком
@@ -102,6 +110,7 @@ const categories = useCategoriesStore()
 const tagsStore = useTagsStore()
 const transactions = useTransactionsStore()
 const settings = useSettingsStore()
+const favoriteCurrencies = useFavoriteCurrenciesStore()
 const templates = useTemplatesStore()
 const authStore = useAuthStore()
 const profilesStore = useProfilesStore()
@@ -280,6 +289,11 @@ const showEndDatePicker = ref(false)
 // the modal's open transition.
 const formResetKey = ref(0)
 
+// True only while the `open` watcher below is rebuilding `form` — lets the
+// sync watcher on dualPrimaryIsToAmount (further down) tell a fresh form
+// apart from the user switching category/account/type mid-session.
+let resettingForm = false
+
 // Reused across pages/openings (see popups store) — re-derive the form from
 // the current props every time it's (re)opened, otherwise a second open would
 // keep showing whatever the first edit left behind.
@@ -287,12 +301,21 @@ watch(
   () => props.open,
   (isOpen) => {
     if (!isOpen) return
-    Object.assign(form, buildForm())
+    resettingForm = true
+    try {
+      Object.assign(form, buildForm())
+      // Inside the guard too: these can flip dualPrimaryIsToAmount as well.
+      pickedToCurrency.value = null
+      recordedOrigin.value = recordedOriginFor()
+    } finally {
+      resettingForm = false
+    }
     accountTouched.value = false
     locallyDetached.value = false
     showAccountPicker.value = null
     showCategoryPicker.value = false
     showTagPicker.value = false
+    showToCurrencyPicker.value = false
     showDatePicker.value = false
     showEndDatePicker.value = false
     formResetKey.value++
@@ -313,6 +336,54 @@ const isCrossCurrencyTransfer = computed(
 // watcher that reads it synchronously during setup — can reference it
 // without a temporal-dead-zone error.
 const selectedCategory = computed(() => categories.byId(form.categoryId))
+const currentCategoryCurrency = computed(() =>
+  selectedCategory.value ? resolveCategoryCurrency(selectedCategory.value, settings.baseCurrency, transactions.all) : undefined,
+)
+
+// The operation this form reopens, when it reopens one: the one being
+// edited, or the one being duplicated / the recurring template being booked
+// (props.presetToCurrency) — as first filed in the form, with the currency
+// its category side was recorded in (see utils/transactionAmounts.ts's
+// recordedCategorySideCurrency). A category's currency can change after the
+// fact (see Category.currency), and reopening an older operation must
+// neither re-read its second amount in the new currency nor start asking
+// for a second amount it never had. So while the form still files it the
+// same way (type, category and account all unchanged — see
+// categorySideCurrency), that recorded currency stands; once any of them
+// changes, it's being re-filed and follows the category's current currency
+// like any new operation. Set on every open (see the `open` watcher).
+interface RecordedOrigin {
+  type: TransactionType
+  categoryId: string
+  accountId: string
+  currency: string
+}
+function recordedOriginFor(): RecordedOrigin | null {
+  const currency = props.transaction ? recordedCategorySideCurrency(props.transaction) : props.presetToCurrency
+  if (!currency || form.type === 'transfer') return null
+  return { type: form.type, categoryId: form.categoryId, accountId: form.accountId, currency }
+}
+const recordedOrigin = ref<RecordedOrigin | null>(recordedOriginFor())
+
+// A currency picked for THIS operation's category side with the chips above
+// the keypad (see toCurrencyOptions) — the price was in lei this time, say.
+// Overrides both the recorded currency and the category's main one, and
+// stays put if the category or account is changed afterwards: it describes
+// the purchase, not where it's filed. Never touches the category itself.
+// Null until the user picks one; reset on every open (see the `open` watcher).
+const pickedToCurrency = ref<string | null>(null)
+
+// The currency of the expense/income's category side: the one picked for
+// this operation, else the recorded one above while it still applies, else
+// the category's own (main) currency.
+const categorySideCurrency = computed(() => {
+  if (pickedToCurrency.value) return pickedToCurrency.value
+  const origin = recordedOrigin.value
+  if (origin && form.type === origin.type && form.categoryId === origin.categoryId && form.accountId === origin.accountId) {
+    return origin.currency
+  }
+  return currentCategoryCurrency.value
+})
 
 // An expense/income against a category with its own fixed currency
 // (different from the source account's) gets the same two-value calculator
@@ -327,7 +398,8 @@ const isCrossCurrencyCategory = computed(
   () =>
     form.type !== 'transfer' &&
     !!selectedCategory.value &&
-    resolveCategoryCurrency(selectedCategory.value, settings.baseCurrency, transactions.all) !== currency.value,
+    !!categorySideCurrency.value &&
+    categorySideCurrency.value !== currency.value,
 )
 const isDualCurrency = computed(() => isCrossCurrencyTransfer.value || isCrossCurrencyCategory.value)
 // Income into a fixed-currency category is naturally thought of "amount-first"
@@ -337,13 +409,53 @@ const isDualCurrency = computed(() => isCrossCurrencyTransfer.value || isCrossCu
 // unchanged from today. When true, the keypad's PRIMARY tile is bound to
 // `form.toAmount` instead of `form.amount`.
 const dualPrimaryIsToAmount = computed(() => isCrossCurrencyCategory.value && form.type === 'income')
-const dualOtherCurrency = computed(() =>
-  isCrossCurrencyTransfer.value
-    ? destAccount.value?.currency
-    : selectedCategory.value
-      ? resolveCategoryCurrency(selectedCategory.value, settings.baseCurrency, transactions.all)
-      : undefined,
+
+// The keypad's primary tile keeps showing the number already on it when this
+// flips (e.g. income: UAH category -> USD category and back), but from then
+// on it's bound to the *other* form field — so carry that number over, or the
+// form would silently save a different amount than the one on screen (the
+// stale converted value left in `form.amount`, or no `toAmount` at all).
+// Skipped while the form is being rebuilt on open: the keypad is remounted
+// then and re-reads its value from the right field via `initial-value`.
+// `sync` so that check sees the very assignment that caused the flip.
+watch(
+  dualPrimaryIsToAmount,
+  (primaryIsToAmount) => {
+    if (resettingForm) return
+    if (primaryIsToAmount) form.toAmount = form.amount
+    else form.amount = form.toAmount
+  },
+  { flush: 'sync' },
 )
+const dualOtherCurrency = computed(() =>
+  isCrossCurrencyTransfer.value ? destAccount.value?.currency : selectedCategory.value ? categorySideCurrency.value : undefined,
+)
+
+// --- the currency chips above the keypad: which currency this expense/income
+// was in. Built on the spot, no setup: the category's main currency first,
+// then the ones this category's operations were recently recorded in (a move
+// or a trip shows up here by itself), the account's own (= no conversion, a
+// single amount), the favourite currencies (the same ones the currency
+// picker pins), and "Інша…" for anything else — for this operation only.
+const showToCurrencyPicker = ref(false)
+
+const toCurrencyOptions = computed<string[]>(() => {
+  // A receipt draft (deferSave) only ever hands its amount back (see submit),
+  // so there's no second amount to pick a currency for.
+  if (form.type === 'transfer' || !selectedCategory.value || props.deferSave) return []
+  return currencyChoices({
+    main: currentCategoryCurrency.value,
+    // transactions.all is already newest first.
+    recent: recentCategorySideCurrencies(transactions.all, form.categoryId, () => currentCategoryCurrency.value),
+    account: currency.value,
+    favorites: favoriteCurrencies.codes,
+    active: categorySideCurrency.value,
+  })
+})
+
+function pickToCurrency(code: string) {
+  pickedToCurrency.value = code
+}
 const dualPrimaryCurrency = computed(() => (dualPrimaryIsToAmount.value ? dualOtherCurrency.value : currency.value))
 const dualSecondaryCurrency = computed(() => (dualPrimaryIsToAmount.value ? currency.value : dualOtherCurrency.value))
 
@@ -354,8 +466,14 @@ const dualSecondaryCurrency = computed(() => (dualPrimaryIsToAmount.value ? curr
 // `dual.currencyDisplay` below so the calculator shows the same style
 // AccountCard.vue/CategoryTile.vue etc. already do for that same account/category.
 const accountCurrencyDisplay = computed(() => sourceAccount.value?.currencyDisplay)
+// The category's own override only while the tile is in the category's own
+// (current) currency — not for one recorded in a currency it has since left.
 const dualOtherCurrencyDisplay = computed(() =>
-  isCrossCurrencyTransfer.value ? destAccount.value?.currencyDisplay : selectedCategory.value?.currencyDisplay,
+  isCrossCurrencyTransfer.value
+    ? destAccount.value?.currencyDisplay
+    : categorySideCurrency.value === currentCategoryCurrency.value
+      ? selectedCategory.value?.currencyDisplay
+      : undefined,
 )
 const primaryCurrencyDisplay = computed(() => (dualPrimaryIsToAmount.value ? dualOtherCurrencyDisplay.value : accountCurrencyDisplay.value))
 const secondaryCurrencyDisplay = computed(() => (dualPrimaryIsToAmount.value ? accountCurrencyDisplay.value : dualOtherCurrencyDisplay.value))
@@ -600,6 +718,9 @@ async function submit() {
     subcategoryId: form.type !== 'transfer' ? form.subcategoryId || null : null,
     amount: form.amount,
     toAmount: isDualCurrency.value ? form.toAmount : undefined,
+    // Recorded with the amount, so a later change of the category's currency
+    // never re-reads it — see Transaction.toCurrency.
+    toCurrency: isDualCurrency.value && form.toAmount != null ? dualOtherCurrency.value : undefined,
     currency: currency.value,
     note: form.note.trim() || undefined,
     // `form` is a Vue reactive() object, so `form.tagIds` is a reactive Proxy
@@ -632,6 +753,7 @@ async function submit() {
         subcategoryId: payload.subcategoryId,
         amount: form.amount,
         toAmount: payload.toAmount ?? null,
+        toCurrency: payload.toCurrency ?? null,
         currency: currency.value,
         note: payload.note,
         tagIds: [...form.tagIds],
@@ -731,6 +853,24 @@ function handleDuplicate() {
       >
         <MdiIcon :name="s.icon" :size="15" :color="s.id === form.subcategoryId ? '#fff' : s.color" />
         <span>{{ s.name }}</span>
+      </button>
+    </div>
+
+    <div v-if="toCurrencyOptions.length" class="subcat-row currency-row scrollbar-none" role="group" :aria-label="t('transactions.form.toCurrencyLabel')">
+      <span class="currency-row-label">{{ t('transactions.form.toCurrencyLabel') }}</span>
+      <button
+        v-for="code in toCurrencyOptions"
+        :key="code"
+        type="button"
+        class="subcat-chip currency-chip"
+        :class="{ selected: code === categorySideCurrency }"
+        :aria-pressed="code === categorySideCurrency"
+        @click="pickToCurrency(code)"
+      >
+        {{ code }}
+      </button>
+      <button type="button" class="subcat-chip currency-chip" @click="showToCurrencyPicker = true">
+        {{ t('transactions.form.otherCurrency') }}
       </button>
     </div>
 
@@ -840,6 +980,16 @@ function handleDuplicate() {
     :selected-ids="form.tagIds"
     @close="showTagPicker = false"
     @update:selected-ids="(ids) => (form.tagIds = ids)"
+  />
+
+  <CurrencyPickerModal
+    :open="showToCurrencyPicker"
+    :selected="categorySideCurrency ?? currency"
+    :title="t('transactions.form.toCurrencyPickerTitle')"
+    :hint="t('transactions.form.toCurrencyPickerHint')"
+    top
+    @close="showToCurrencyPicker = false"
+    @select="pickToCurrency"
   />
 
   <OperationDateModal
@@ -1044,6 +1194,24 @@ function handleDuplicate() {
 .subcat-chip.selected {
   color: #fff;
   border-color: transparent;
+}
+
+.currency-row {
+  align-items: center;
+}
+
+.currency-row-label {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.currency-chip {
+  font-weight: 600;
+}
+
+.currency-chip.selected {
+  background: var(--accent);
 }
 
 .note-row {

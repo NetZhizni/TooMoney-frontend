@@ -56,11 +56,17 @@ const showCurrencyPicker = ref(false)
 const showCurrencyDisplayPicker = ref(false)
 const showMergePicker = ref(false)
 const mergeError = ref('')
-// Once a top-level category has operations against it, its currency can't
-// change (see stores/categories.ts's hasTransactions and the server-side
-// twin in upsertCategory.js, which is what actually enforces this) — this is
-// just the form's own preview of that, so a doomed edit is never attempted.
-const currencyLocked = ref(false)
+// Whether operations are already filed under this category (see
+// stores/categories.ts's hasTransactions). It then can't move under a parent
+// (its operations would be left pointing at a subcategory as their
+// top-level one) — but its currency may still change: every operation keeps
+// the currency it was recorded in (see Transaction.toCurrency), and the new
+// one only applies to operations entered from then on. The form just says so
+// (currencyChangeHint) once a different currency is picked.
+const hasOperations = ref(false)
+// The currency the form opened with — what "a different currency" above means.
+const openedCurrency = ref('')
+const currencyChanging = computed(() => hasOperations.value && !!props.category && form.currency !== openedCurrency.value)
 
 const kindSegmentOptions = computed(() => [
   { value: 'expense', label: t('categories.form.expenseType') },
@@ -78,7 +84,8 @@ watch(
     showCurrencyDisplayPicker.value = false
     showMergePicker.value = false
     mergeError.value = ''
-    currencyLocked.value = props.category ? await categories.hasTransactions(props.category.id) : false
+    openedCurrency.value = form.currency
+    hasOperations.value = props.category ? await categories.hasTransactions(props.category.id) : false
     // A top-level category saved before currencies were mandatory has none
     // yet — buildForm() just defaulted the field above to the base currency,
     // but a category that's only ever seen some OTHER currency in its past
@@ -86,7 +93,7 @@ watch(
     // "base-currency" the moment someone opens (and saves) this form.
     if (props.category && !props.category.currency && !form.parentId) {
       const inferred = await categories.inferCurrency(props.category.id)
-      if (inferred) form.currency = inferred
+      if (inferred) form.currency = openedCurrency.value = inferred
     }
   },
 )
@@ -256,7 +263,7 @@ function toggleParent(id: string | null) {
       tag="button"
       icon="mdiFileTreeOutline"
       :label="t('categories.form.parentLabel')"
-      :disabled="currencyLocked"
+      :disabled="hasOperations"
       @click="showParentPicker = true"
     >
       <span class="field-row-value">{{ parentCategoryName }}</span>
@@ -264,7 +271,7 @@ function toggleParent(id: string | null) {
         <MdiIcon name="mdiChevronDown" :size="18" color="var(--text-muted)" />
       </template>
     </FieldRow>
-    <span v-if="currencyLocked" class="hint">{{ t('categories.form.parentLockedHint') }}</span>
+    <span v-if="hasOperations" class="hint">{{ t('categories.form.parentLockedHint') }}</span>
     <span v-else-if="isSubcategory" class="hint">{{ t('categories.form.inheritsKindHint') }}</span>
 
     <template v-if="!isSubcategory">
@@ -272,7 +279,6 @@ function toggleParent(id: string | null) {
         tag="button"
         icon="mdiCurrencyUsd"
         :label="t('categories.form.currencyLabel')"
-        :disabled="currencyLocked"
         @click="showCurrencyPicker = true"
       >
         <span class="field-row-value">{{ form.currency }}</span>
@@ -280,7 +286,7 @@ function toggleParent(id: string | null) {
           <MdiIcon name="mdiChevronDown" :size="18" color="var(--text-muted)" />
         </template>
       </FieldRow>
-      <span v-if="currencyLocked" class="hint">{{ t('categories.form.currencyLockedHint') }}</span>
+      <span v-if="currencyChanging" class="hint">{{ t('categories.form.currencyChangeHint') }}</span>
       <span v-else class="hint">{{ t('categories.form.currencyHint') }}</span>
 
       <FieldRow
