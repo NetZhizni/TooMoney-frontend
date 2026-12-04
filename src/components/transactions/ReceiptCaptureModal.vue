@@ -313,18 +313,18 @@ onUnmounted(stopCamera)
 .source-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
 .source-title {
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .source-sub {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -361,9 +361,9 @@ onUnmounted(stopCamera)
   padding: 20px;
   margin: 0;
   text-align: center;
-  color: #fff;
-  font-size: 13px;
-  background: rgba(0, 0, 0, 0.55);
+  color: var(--on-accent);
+  font-size: var(--fs-footnote);
+  background: var(--scrim);
 }
 
 .camera-controls {
@@ -428,7 +428,7 @@ onUnmounted(stopCamera)
   border: none;
   background: none;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   cursor: pointer;
   padding: 0;
 }
@@ -443,7 +443,7 @@ onUnmounted(stopCamera)
   border: 1.5px dashed var(--border);
   border-radius: var(--radius-md);
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   cursor: text;
   outline: none;
 }
@@ -459,27 +459,12 @@ onUnmounted(stopCamera)
   gap: 10px;
   padding: 28px 16px;
   color: var(--text-muted);
-  font-size: 13px;
-}
-
-.spinner {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 3px solid var(--surface-2);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+  font-size: var(--fs-footnote);
 }
 
 .clipboard-error {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--expense);
   text-align: center;
 }

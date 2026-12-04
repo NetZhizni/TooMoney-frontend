@@ -1,0 +1,230 @@
+// Form controls: stacked fields, FieldRow values, help/error text and chips.
+@use 'mixins' as *;
+
+/* ---------- Stacked field: label above a boxed input ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  /* Grid/flex items default to a min-width of their content's natural size
+     (e.g. a <select> or <input type="date">), which can force a `.row-2`
+     column wider than the popup and trigger horizontal scroll. Overriding
+     it to 0 lets the field shrink to its assigned column/flex width. */
+  min-width: 0;
+}
+
+.field label {
+  font-size: var(--fs-footnote);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+// Boxed text input — also reused by standalone inputs (search, server URL)
+// through the `.input` class so every text box has the same height and fill.
+.input,
+.field input[type='text'],
+.field input[type='number'],
+.field input[type='date'],
+.field select,
+.field textarea {
+  min-height: 44px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: var(--fs-callout);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.input:focus,
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--accent);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+/* ---------- Help and error text under a field ---------- */
+.hint {
+  display: block;
+  margin: 4px 0 0;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.field-error {
+  display: block;
+  color: var(--expense);
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+}
+
+/* ---------- FieldRow's value typography (components/common/FieldRow.vue) ----------
+   Global, not scoped to FieldRow itself: the value (input/select/textarea/span) is
+   passed in through a slot from the PARENT component, which keeps the parent's own
+   scoped-CSS attribute, not FieldRow's — a scoped rule inside FieldRow.vue would
+   never match it. */
+.field-row-value {
+  display: block;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-primary);
+  outline: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+textarea.field-row-value {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  resize: vertical;
+  min-height: 38px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+select.field-row-value {
+  appearance: none;
+  cursor: pointer;
+}
+
+.field-row-value::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.field-row-value:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Trailing checkbox for a `tag="label"` FieldRow acting as a toggle row. */
+.field-row-toggle {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ---------- Big icon at the top of an edit form (tap → icon & color picker) ---------- */
+.icon-preview {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 16px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.icon-preview-inner {
+  position: relative;
+  display: inline-flex;
+}
+
+// Pencil badge, bottom-right of the preview icon.
+.icon-preview-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 2px solid var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Plain segmented row of toggle buttons ----------
+   Single-select switches use the <Segmented> component (sliding thumb); this
+   plain version is for multi-select toggles (e.g. operation types in filters),
+   where each pressed button is filled with the accent. */
+.segmented {
+  display: flex;
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  gap: 2px;
+}
+
+.segmented button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  @include transition();
+}
+
+.segmented button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segmented button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ---------- Chip: a small selectable pill (subcategory, tag, account, filter) ----------
+   The base look is shared; each picker only adds its own selected state
+   (usually the item's own color with `--on-accent` text). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-footnote);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip.selected {
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+// Horizontally scrolling single line of chips.
+.chip-scroller {
+  display: flex;
+  gap: 8px;
+  @include overflow(x);
+  padding: 2px 2px 10px;
+}
+
+// Wrapping grid of chips.
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

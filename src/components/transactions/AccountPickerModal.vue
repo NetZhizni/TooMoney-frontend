@@ -51,12 +51,12 @@ function choose(id: string) {
       <button
         v-for="item in group.items"
         :key="item.id"
-        class="row"
+        class="option-row"
         :class="{ selected: item.id === selectedId }"
         @click="choose(item.id)"
       >
-        <IconCircle :icon="item.icon" :color="item.color" :size="44" square />
-        <span class="name">{{ item.name }}</span>
+        <IconCircle :icon="item.icon" :color="item.color" :size="36" square />
+        <span class="option-label">{{ item.name }}</span>
         <span
           v-if="item.balance != null"
           class="balance"
@@ -71,50 +71,13 @@ function choose(id: string) {
 </template>
 
 <style lang="scss" scoped>
-.group-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin: 14px 6px 4px;
-}
-
+/* .group-label, .option-row / .option-label and .empty are global — see DESIGN.md. */
 .group-label:first-of-type {
   margin-top: 4px;
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 8px 6px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-
-  @include hover() {
-    background: var(--surface-2);
-  }
-}
-
-.row.selected {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.name {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-  @include lineClamp(1);
-}
-
 .balance {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--income);
   flex-shrink: 0;
@@ -127,11 +90,5 @@ function choose(id: string) {
 .balance.zero {
   color: var(--text-muted);
 }
-
-.empty {
-  font-size: 13px;
-  color: var(--text-muted);
-  padding: 12px 4px;
-  text-align: center;
-}
 </style>
+

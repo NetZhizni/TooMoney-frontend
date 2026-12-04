@@ -50,7 +50,9 @@ Dexie holds every family member's rows. Profile-scoped stores (accounts, transac
 21 locales in `src/i18n/locales/*.ts`, each a **flat** object (`'common.save': '…'`). `en.ts` is loaded eagerly, is the fallback, and its keys define the `MessageKey` type. The other locales are lazy-loaded chunks. A new key must be added to `en.ts`, and should be added to every other locale file too. Outside components, use `t()`/`tFor()` from `src/i18n`. The product's primary language is Ukrainian, and bug write-ups in `docs/bugs/` are written in Ukrainian.
 
 ### Styling and PWA
-- Every `<style lang="scss">` block gets `src/styles/_mixins.scss` injected automatically (`@include mobile`, `hover`, …), so don't add `@use`. Theme colors are CSS custom properties in `src/styles/style.scss` (`--surface`, `--expense`, `--income`, …), with dark mode via `prefers-color-scheme` and `[data-theme]`, which `App.vue` sets from settings.
+- **Follow `DESIGN.md` (repo root) for any UI work.** It documents the tokens and the shared global primitives (`.btn*`, `.input`, `.hint`, `.chip`, `.card`, list-row classes, `.option-row`, `.empty`, `.metric`, `.toast`, `.auth-*`) and when to use each. Reuse them instead of restyling locally.
+- Every `<style lang="scss">` block gets `src/styles/_mixins.scss` injected automatically (`@include mobile`, `hover`, …), so don't add `@use`. Tokens (colors, the `--fs-*` type scale, radii, shadows) are CSS custom properties in `src/styles/_tokens.scss`, with dark mode via `prefers-color-scheme` and `[data-theme]`, which `App.vue` sets from settings. The global primitives live in the partials that `src/styles/style.scss` imports.
+- `src/styles/__tests__/designTokens.test.ts` (part of `npm test`) fails on raw px font sizes, off-scale spacing, radii outside the tokens, hard-coded colors in component styles, and `IconCircle` sizes outside the icon scale.
 - Service worker: `registerType: 'prompt'`, so updates wait for the user (`pwa/updateService.ts`, `UpdateToast.vue`). It is registered only in production builds.
 
 ## Deployment

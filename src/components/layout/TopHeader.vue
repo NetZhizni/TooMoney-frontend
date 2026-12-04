@@ -111,21 +111,6 @@ const viewingLabel = computed(() => {
   gap: 8px;
 }
 
-.icon-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  border-radius: 50%;
-  @include transition();
-}
-
 .icon-btn:active {
   transform: scale(0.88);
 }
@@ -149,9 +134,9 @@ const viewingLabel = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--fs-callout);
   text-transform: uppercase;
 }
 
@@ -162,12 +147,12 @@ const viewingLabel = computed(() => {
   gap: 6px;
   width: 100%;
   margin-top: 10px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border: none;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   cursor: pointer;
 }
@@ -201,7 +186,7 @@ const viewingLabel = computed(() => {
 }
 
 .balance .label {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-secondary);
   display: flex;
   align-items: center;
@@ -210,7 +195,7 @@ const viewingLabel = computed(() => {
 }
 
 .balance .value {
-  font-size: 18px;
+  font-size: var(--fs-headline);
   font-weight: 700;
   max-width: 100%;
   @include lineClamp(1);

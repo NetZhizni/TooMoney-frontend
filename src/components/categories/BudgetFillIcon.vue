@@ -37,7 +37,7 @@ const iconSize = computed(() => Math.round(props.size * 0.46))
 <template>
   <div class="fill-icon" :style="{ width: `${size}px`, height: `${size}px`, background: trackBg }">
     <div class="fill-icon-level" :style="{ height: fillHeight, background: fillBg }" />
-    <MdiIcon :name="icon" :size="iconSize" color="#ffffff" class="fill-icon-glyph" />
+    <MdiIcon :name="icon" :size="iconSize" color="var(--on-accent)" class="fill-icon-glyph" />
   </div>
 </template>
 

@@ -268,22 +268,22 @@ async function quickApply(amount: number) {
 <template>
   <Modal :open="open" :title="t('categories.detail.title')" @close="emit('close')">
     <template v-if="category">
-      <div class="head">
+      <div class="detail-head">
         <IconCircle :icon="category.icon" :color="category.color" :size="64" />
-        <div class="head-text">
-          <span class="name">{{ category.name }}</span>
-          <span class="amount" :style="{ color: category.color }">{{ formatMoney(total, currency) }}</span>
-          <span v-if="currencyBreakdownLabel" class="breakdown">{{ currencyBreakdownLabel }}</span>
+        <div class="detail-head-text">
+          <span class="detail-name">{{ category.name }}</span>
+          <span class="detail-amount" :style="{ color: category.color }">{{ formatMoney(total, currency) }}</span>
+          <span v-if="currencyBreakdownLabel" class="detail-meta">{{ currencyBreakdownLabel }}</span>
         </div>
       </div>
 
-      <div class="quick-actions">
+      <div class="btn-row detail-actions">
         <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', category)">{{ t('categories.detail.addOperation') }}</button>
         <button class="btn btn-secondary" @click="emit('viewOperations', category)">{{ t('categories.detail.operationsForPeriod') }}</button>
       </div>
-      <button v-if="!readonly" class="btn btn-secondary edit-btn" @click="emit('edit', category)">{{ t('categories.detail.editCategory') }}</button>
+      <button v-if="!readonly" class="btn btn-secondary btn-block edit-btn" @click="emit('edit', category)">{{ t('categories.detail.editCategory') }}</button>
 
-      <div v-if="showBudgetSection" class="budget-section">
+      <div v-if="showBudgetSection" class="sheet-section">
         <div class="sub-header">
           <span>{{ t('categories.detail.monthlyBudget') }}</span>
         </div>
@@ -292,7 +292,7 @@ async function quickApply(amount: number) {
           :class="{ 'budget-view--static': readonly || !editMonthKey }"
           @click="!readonly && editMonthKey && (showBudgetEntry = true)"
         >
-          <CategoryBudgetIcon :icon="category.icon" :color="category.color" :pct="progress?.pct" :size="48" />
+          <CategoryBudgetIcon :icon="category.icon" :color="category.color" :pct="progress?.pct" :size="44" />
           <div class="budget-info">
             <span v-if="displayBudgetAmount > 0" :class="{ bad: badOver, good: goodOver }">
               {{ t('categories.detail.spentOf', { spent: formatMoney(total, currency), budget: formatMoney(displayBudgetAmount, currency) }) }}
@@ -304,7 +304,7 @@ async function quickApply(amount: number) {
         </div>
       </div>
 
-      <div class="sub-section">
+      <div class="sheet-section">
         <div class="sub-header">
           <span>{{ t('categories.detail.subcategories') }}</span>
           <button v-if="!readonly" class="link" @click="emit('addSubcategory', category)">{{ t('categories.detail.addSubcategory') }}</button>
@@ -355,51 +355,15 @@ async function quickApply(amount: number) {
 </template>
 
 <style lang="scss" scoped>
-.head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.head-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.name {
-  font-size: 17px;
-  font-weight: 700;
-}
-.amount {
-  font-size: 15px;
-  font-weight: 600;
-}
-.breakdown {
-  font-size: 12px;
-  color: var(--text-muted);
-}
 .edit-btn {
-  width: 100%;
   margin-top: 8px;
-}
-.quick-actions {
-  display: flex;
-  gap: 10px;
-}
-.quick-actions .btn {
-  flex: 1;
-}
-.sub-section {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 .sub-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
   font-weight: 600;
 }
@@ -409,11 +373,7 @@ async function quickApply(amount: number) {
   color: var(--accent);
   font-weight: 600;
   cursor: pointer;
-  font-size: 13px;
-}
-.empty {
-  color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
 }
 .sub-list {
   list-style: none;
@@ -445,22 +405,17 @@ async function quickApply(amount: number) {
 }
 .sub-name {
   flex: 1;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 .sub-name.archived {
   color: var(--text-muted);
   font-style: italic;
 }
 .sub-amount {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
 }
 
-.budget-section {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
 
 .budget-view {
   display: flex;
@@ -495,7 +450,7 @@ async function quickApply(amount: number) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
 }
 
@@ -514,7 +469,7 @@ async function quickApply(amount: number) {
 }
 
 .budget-remaining {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -527,49 +482,14 @@ async function quickApply(amount: number) {
 }
 
 .budget-note {
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   color: var(--text-muted);
 }
 
 // Quick-pick row injected into AmountEntryModal.vue's default slot — see
 // BudgetDataView.vue's own copy of this same recipe.
-.quick-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 4px;
-}
 
-.quick-btn {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  padding: 10px 6px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  @include transition();
-}
 
-.quick-btn:active {
-  transform: scale(0.96);
-}
 
-.quick-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  text-align: center;
-  @include lineClamp(1);
-}
 
-.quick-sub {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--accent);
-}
 </style>

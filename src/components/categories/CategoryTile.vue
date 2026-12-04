@@ -65,7 +65,7 @@ function onPointerUp() {
     @pointerleave="onPointerUp"
   >
     <span class="remaining" :class="{ bad: overBudget }">{{ remainingLabel || ' ' }}</span>
-    <CategoryBudgetIcon :icon="icon" :color="color" :muted="!hasAmount" :pct="budget?.pct" :size="56" :title="budgetLabel" />
+    <CategoryBudgetIcon :icon="icon" :color="color" :muted="!hasAmount" :pct="budget?.pct" :size="52" :title="budgetLabel" />
     <span class="name">{{ name }}</span>
     <span class="amount" :style="{ color: hasAmount ? color : 'var(--text-muted)' }">
       {{ formatMoney(amount, currency, { currencyDisplay }) }}
@@ -88,21 +88,21 @@ function onPointerUp() {
 }
 
 .name {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-primary);
   max-width: 100%;
   @include lineClamp(1);
 }
 
 .amount {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   max-width: 100%;
   @include lineClamp(1);
 }
 
 .remaining {
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   min-height: 15px;

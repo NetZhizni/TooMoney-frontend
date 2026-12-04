@@ -63,9 +63,9 @@ function handleDeleteRequest() {
     </div>
     <div class="view-scroll">
       <div class="view-scroll-content">
-        <p class="hint">{{ t('tags.hint') }}</p>
+        <p class="page-intro">{{ t('tags.hint') }}</p>
 
-        <button v-if="!readOnly" class="btn btn-primary add-btn" @click="openNew">
+        <button v-if="!readOnly" class="btn btn-primary btn-block" @click="openNew">
           <MdiIcon name="mdiPlus" :size="18" />
           {{ t('tags.addTag') }}
         </button>
@@ -77,7 +77,7 @@ function handleDeleteRequest() {
             <MdiIcon v-if="!readOnly" name="mdiChevronRight" :size="18" color="var(--text-muted)" />
           </li>
         </ul>
-        <p v-else-if="!tags.archived.length" class="hint">{{ t('tags.empty') }}</p>
+        <p v-else-if="!tags.archived.length" class="empty">{{ t('tags.empty') }}</p>
 
         <div v-if="tags.archived.length" class="archived-section">
           <button class="archived-toggle" @click="showArchived = !showArchived">
@@ -100,23 +100,7 @@ function handleDeleteRequest() {
 </template>
 
 <style lang="scss" scoped>
-.page-title {
-  font-size: 20px;
-  margin: 8px 0 4px;
-}
-.hint {
-  font-size: 13px;
-  color: var(--text-muted);
-  margin: 0 0 4px;
-}
-.add-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  margin-bottom: 4px;
-}
+/* .page-title, .page-intro, .empty, .archived-* are global (styles/_content.scss). */
 .tag-list {
   list-style: none;
   margin: 8px 0 0;
@@ -137,25 +121,10 @@ function handleDeleteRequest() {
   @include transition();
 }
 .tag-row:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 .tag-row.archived {
   opacity: 0.6;
-}
-.archived-section {
-  margin-top: 16px;
-}
-.archived-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  background: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 8px 4px;
 }
 .dot {
   width: 14px;
@@ -166,8 +135,9 @@ function handleDeleteRequest() {
 .tag-name {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--fs-callout);
   font-weight: 600;
   @include lineClamp(1);
 }
 </style>
+

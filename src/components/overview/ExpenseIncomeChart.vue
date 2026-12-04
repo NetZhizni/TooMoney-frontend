@@ -233,13 +233,6 @@ useECharts(chartEl, option)
   margin-bottom: 14px;
 }
 
-.section-title {
-  font-size: 14px;
-  margin: 0;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-
 .view-toggle {
   max-width: 190px;
 }
@@ -249,6 +242,12 @@ useECharts(chartEl, option)
    once it appears. */
 .chart-body {
   min-height: 240px;
+}
+
+/* Global .section-title, but sharing one line with the chart-type toggle. */
+.section-title {
+  margin: 0;
+  white-space: nowrap;
 }
 
 .chart {

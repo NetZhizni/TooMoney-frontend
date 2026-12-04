@@ -26,7 +26,7 @@ function choose(value: LocaleSetting) {
 
 <template>
   <Modal :open="open" :title="t('layout.settings.language')" @close="emit('close')">
-    <button type="button" class="option" :class="{ active: props.selected === 'system' }" @click="choose('system')">
+    <button type="button" class="option-row" :class="{ selected: props.selected === 'system' }" @click="choose('system')">
       <span class="flag system-flag">
         <MdiIcon name="mdiCellphoneCog" :size="18" color="var(--text-secondary)" />
       </span>
@@ -38,8 +38,8 @@ function choose(value: LocaleSetting) {
       v-for="loc in LOCALES"
       :key="loc"
       type="button"
-      class="option"
-      :class="{ active: props.selected === loc }"
+      class="option-row"
+      :class="{ selected: props.selected === loc }"
       @click="choose(loc)"
     >
       <img :src="localeFlagUrl(loc)" class="flag" :alt="LOCALE_NAMES[loc]" width="28" height="28" loading="lazy" />
@@ -50,27 +50,7 @@ function choose(value: LocaleSetting) {
 </template>
 
 <style lang="scss" scoped>
-.option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 8px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-
-  @include hover() {
-    background: var(--surface-2);
-  }
-}
-
-.option.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
+/* .option-row / .option-label are global (styles/_content.scss). */
 .flag {
   width: 28px;
   height: 28px;
@@ -82,21 +62,10 @@ function choose(value: LocaleSetting) {
 }
 
 .system-flag {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--surface-2);
 }
-
-.option-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
 </style>
+

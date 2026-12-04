@@ -11,7 +11,7 @@ import MdiIcon from './MdiIcon.vue'
  *
  * Значення передається default-слотом. Якщо це нативний
  * input/select/textarea — дайте йому клас `field-row-value` (глобальний
- * стиль, style.scss): scoped-стилі цього компонента не дотягуються до вмісту
+ * стиль, styles/_forms.scss): scoped-стилі цього компонента не дотягуються до вмісту
  * слоту, бо той належить scope батьківського компонента, тож типографіку
  * значення винесено в глобальний CSS. Для статичного тексту (кнопка-пікер
  * на кшталт "Рахунок оплати") той самий клас підійде і для `<span>`.
@@ -115,7 +115,7 @@ button.field-row:disabled {
 }
 
 .field-row-label {
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   color: var(--text-muted);
 }
 </style>

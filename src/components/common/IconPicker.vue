@@ -50,7 +50,7 @@ function pick(name: string) {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 10px 14px;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--text-primary);
   outline: none;
 }

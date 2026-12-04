@@ -71,9 +71,4 @@ useECharts(chartEl, option)
 .chart {
   width: 100%;
 }
-.empty {
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
-}
 </style>

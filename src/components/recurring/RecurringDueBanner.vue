@@ -38,11 +38,11 @@ const dueCount = computed(() => {
   width: 100%;
   margin-bottom: 10px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  background: var(--accent-softer);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   text-align: left;
   cursor: pointer;

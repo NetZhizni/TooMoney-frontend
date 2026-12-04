@@ -104,11 +104,11 @@ function resetAll() {
         <button
           v-for="a in accounts.all"
           :key="a.id"
-          class="acc-chip"
+          class="chip acc-chip"
           :class="{ selected: form.accountIds.includes(a.id) }"
           @click="toggleAccount(a.id)"
         >
-          <IconCircle :icon="a.icon" :color="a.color" :size="28" square />
+          <IconCircle :icon="a.icon" :color="a.color" :size="24" square />
           <span>{{ a.name }}</span>
         </button>
       </div>
@@ -119,18 +119,18 @@ function resetAll() {
       <div class="cat-filter-list scrollbar-none">
         <div v-for="c in topCategories" :key="c.id" class="cat-filter-group">
           <button
-            class="acc-chip"
+            class="chip acc-chip"
             :class="{ selected: form.categoryIds.includes(c.id) }"
             @click="toggleCategory(c.id)"
           >
-            <IconCircle :icon="c.icon" :color="c.color" :size="28" />
+            <IconCircle :icon="c.icon" :color="c.color" :size="24" />
             <span>{{ c.name }}</span>
           </button>
           <div v-if="categories.childrenOf(c.id).length" class="subcat-chips">
             <button
               v-for="s in categories.childrenOf(c.id)"
               :key="s.id"
-              class="subcat-chip-sm"
+              class="chip subcat-chip-sm"
               :class="{ selected: form.categoryIds.includes(s.id) }"
               @click="toggleCategory(s.id)"
             >
@@ -147,11 +147,11 @@ function resetAll() {
         <button
           v-for="tg in filterTags"
           :key="tg.id"
-          class="acc-chip"
+          class="chip acc-chip"
           :class="{ selected: form.tagIds.includes(tg.id), archived: tg.archived }"
           @click="toggleTag(tg.id)"
         >
-          <IconCircle icon="mdiTagOutline" :color="tg.color" :size="28" />
+          <IconCircle icon="mdiTagOutline" :color="tg.color" :size="24" />
           <span>{{ tg.name }}</span>
         </button>
       </div>
@@ -202,7 +202,7 @@ function resetAll() {
       </div>
     </div>
 
-    <div class="actions">
+    <div class="btn-row actions">
       <button class="btn btn-ghost" @click="resetAll">{{ t('transactions.filter.resetAll') }}</button>
       <button class="btn btn-primary" @click="apply">{{ t('transactions.filter.apply') }}</button>
     </div>
@@ -210,29 +210,17 @@ function resetAll() {
 </template>
 
 <style lang="scss" scoped>
-.chip-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+/* .chip, .chip-grid and the plain .segmented toggle row are global — see DESIGN.md. */
 
+/* Chip with a leading 28px icon/avatar: tighter left padding around it. */
 .acc-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: var(--radius-pill);
-  padding: 5px 12px 5px 5px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  cursor: pointer;
+  padding-left: 4px;
 }
 
 .acc-chip.selected {
   border-color: var(--accent);
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  background: var(--accent-soft);
 }
 
 .acc-chip.archived:not(.selected) {
@@ -251,6 +239,7 @@ function resetAll() {
 .cat-filter-group {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
 }
 
@@ -258,28 +247,17 @@ function resetAll() {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-left: 34px;
+  padding-left: calc(4px + 24px + 6px); // under the label: chip inset + icon + gap
 }
 
 .subcat-chip-sm {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  border-radius: var(--radius-pill);
-  padding: 4px 12px;
-  font-size: 11.5px;
-  cursor: pointer;
+  min-height: 28px;
+  font-size: var(--fs-caption);
 }
 
 .subcat-chip-sm.selected {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
-}
-
-.segmented.multi button.active {
-  background: var(--accent);
-  color: #fff;
 }
 
 .row-2 {
@@ -289,12 +267,8 @@ function resetAll() {
 }
 
 .actions {
-  display: flex;
-  gap: 10px;
   margin-top: 8px;
 }
 
-.actions .btn {
-  flex: 1;
-}
 </style>
+

@@ -99,13 +99,13 @@ function openResult(tx: Transaction) {
     <input
       v-model="query"
       type="text"
-      class="search-input"
+      class="input search-input"
       :placeholder="t('transactions.search.placeholder')"
       autofocus
     />
 
-    <p v-if="!query.trim()" class="hint">{{ t('transactions.search.hint') }}</p>
-    <p v-else-if="!results.length" class="hint">{{ t('transactions.search.noResults') }}</p>
+    <p v-if="!query.trim()" class="empty">{{ t('transactions.search.hint') }}</p>
+    <p v-else-if="!results.length" class="empty">{{ t('transactions.search.noResults') }}</p>
 
     <div class="results">
       <button
@@ -116,9 +116,9 @@ function openResult(tx: Transaction) {
         @click="!readOnly && openResult(tx)"
       >
         <div class="row-icon-wrap">
-          <IconCircle :icon="rowMeta(tx).icon" :color="rowMeta(tx).color" :square="rowMeta(tx).square" :size="40" />
+          <IconCircle :icon="rowMeta(tx).icon" :color="rowMeta(tx).color" :square="rowMeta(tx).square" :size="44" />
           <span v-if="rowMeta(tx).owner" class="owner-badge">
-            <OwnerAvatar :profile="rowMeta(tx).owner!" :size="16" />
+            <OwnerAvatar :profile="rowMeta(tx).owner!" :size="18" />
           </span>
         </div>
         <div class="row-text">
@@ -136,24 +136,7 @@ function openResult(tx: Transaction) {
 <style lang="scss" scoped>
 .search-input {
   width: 100%;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 11px 14px;
-  font-size: 15px;
-  color: var(--text-primary);
-  outline: none;
   margin-bottom: 12px;
-}
-.search-input:focus {
-  border-color: var(--accent);
-}
-
-.hint {
-  font-size: 13px;
-  color: var(--text-muted);
-  text-align: center;
-  margin: 16px 0;
 }
 
 .results {
@@ -181,48 +164,6 @@ function openResult(tx: Transaction) {
   cursor: default;
 }
 
-.row-icon-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.owner-badge {
-  position: absolute;
-  bottom: -2px;
-  left: -2px;
-}
-
-.row-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.row-title {
-  font-size: 14px;
-  font-weight: 600;
-  @include lineClamp(1);
-}
-
-.row-sub {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  @include lineClamp(1);
-}
-
-.row-amount {
-  font-size: 14px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.row-amount.expense {
-  color: var(--expense);
-}
-.row-amount.income {
-  color: var(--income);
-}
-.row-amount.transfer {
-  color: var(--transfer);
-}
+/* Row content is global (styles/_content.scss) — identical to the
+   operations list, so a search hit looks exactly like the operation it is. */
 </style>

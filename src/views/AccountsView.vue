@@ -233,7 +233,7 @@
           </p>
           <button
             v-if="!readOnly"
-            class="btn btn-secondary demo-btn"
+            class="btn btn-secondary"
             :disabled="demoLoading"
             @click="handleLoadDemo"
           >
@@ -259,18 +259,21 @@
          renders at the transformed box's edges before snapping to its real
          viewport-fixed spot once the transition ends. -->
     <Teleport to="body">
-      <button
+      <div
         v-if="!readOnly"
-        class="fab"
-        :aria-label="t('accounts.view.addAccount')"
-        @click="openCreate"
+        class="fab-row"
       >
-        <MdiIcon
-          name="mdiPlus"
-          :size="26"
-          color="#fff"
-        />
-      </button>
+        <button
+          class="fab"
+          :aria-label="t('accounts.view.addAccount')"
+          @click="openCreate"
+        >
+          <MdiIcon
+            name="mdiPlus"
+            :size="26"
+          />
+        </button>
+      </div>
     </Teleport>
 
     <AccountFormModal
@@ -299,7 +302,8 @@
   /* Same split as App.vue's `.main-column` (auto header row + scrolling 1fr
    row) and PeriodPageView's `.view`/`.view-scroll`: the type tabs sit in the
    `auto` row so they never scroll away, while `.view-scroll` is its own
-   scroll container for the account list below them. */
+   scroll container for the account list below them.
+   .empty-state, .archived-* and .fab-row/.fab are global (see DESIGN.md). */
 
   .tabs {
     margin-bottom: 14px;
@@ -329,75 +333,8 @@
     position: absolute;
   }
 
-  .archived-section {
-    margin-top: 24px;
-  }
-
-  .archived-toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    border: none;
-    background: none;
-    color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    padding: 8px 4px;
-  }
-
-  .empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    margin-top: 40px;
-  }
-
-  .empty {
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 14px;
-    margin: 0;
-  }
-
-  .demo-btn {
-    padding: 10px 20px;
-  }
-
   .demo-error {
     color: var(--expense);
   }
-
-  .fab {
-    position: fixed;
-    right: 24px;
-    bottom: 32px;
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    border: none;
-    background: var(--accent);
-    box-shadow: var(--shadow-md);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    z-index: 15;
-    @include transition();
-  }
-
-  .fab:active {
-    transform: scale(0.9);
-  }
-
-  @include laptop() {
-    .fab {
-      /* 84px clearance above .bottom-nav, plus the iOS home-indicator inset
-       that .bottom-nav's own padding already grows by — without it the fab
-       sits lower than the nav bar's real (safe-area-inflated) height and its
-       bottom half renders underneath the bar on notched iOS PWAs. */
-      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    }
-  }
 </style>
+

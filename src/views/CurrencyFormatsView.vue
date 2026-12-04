@@ -106,7 +106,7 @@ function chooseCurrencyDisplay(value: string) {
         <section class="card">
           <h3 class="card-title">{{ t('layout.settings.baseCurrency') }}</h3>
           <p class="hint">{{ t('layout.settings.baseCurrencyHint') }}</p>
-          <button class="btn btn-secondary wide-btn" @click="showCurrencyPicker = true">
+          <button class="btn btn-secondary btn-block" @click="showCurrencyPicker = true">
             {{ settings.baseCurrency }}
           </button>
         </section>
@@ -114,14 +114,14 @@ function chooseCurrencyDisplay(value: string) {
         <section class="card">
           <h3 class="card-title">{{ t('layout.settings.currencyDisplay') }}</h3>
           <p class="hint">{{ t('layout.settings.currencyDisplayHint') }}</p>
-          <button class="btn btn-secondary wide-btn" @click="showCurrencyDisplayPicker = true">
+          <button class="btn btn-secondary btn-block" @click="showCurrencyDisplayPicker = true">
             {{ currencyDisplayLabel }}
           </button>
         </section>
 
         <section class="card">
           <h3 class="card-title">{{ t('layout.settings.numberFormat') }}</h3>
-          <button class="btn btn-secondary wide-btn" @click="showNumberFormatPicker = true">
+          <button class="btn btn-secondary btn-block" @click="showNumberFormatPicker = true">
             {{ numberFormatLabel }}
           </button>
         </section>
@@ -129,7 +129,7 @@ function chooseCurrencyDisplay(value: string) {
         <section class="card">
           <h3 class="card-title">{{ t('layout.settings.dateFormat') }}</h3>
           <p class="hint">{{ t('layout.settings.dateFormatHint') }}</p>
-          <button class="btn btn-secondary wide-btn" @click="showDateFormatPicker = true">
+          <button class="btn btn-secondary btn-block" @click="showDateFormatPicker = true">
             {{ dateFormatLabel }}
           </button>
         </section>
@@ -175,29 +175,6 @@ function chooseCurrencyDisplay(value: string) {
 </template>
 
 <style lang="scss" scoped>
-.page-title {
-  font-size: 20px;
-  margin: 8px 0 4px;
-}
-.card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  padding: 14px;
-  margin-top: 12px;
-}
-.card-title {
-  font-size: 14px;
-  margin: 0 0 6px;
-  color: var(--text-primary);
-}
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 2px 0 0;
-}
-.wide-btn {
-  width: 100%;
-  margin-top: 8px;
-}
+/* .page-title, .card, .card-title, .hint and .btn-block are global — see DESIGN.md. */
 </style>
+

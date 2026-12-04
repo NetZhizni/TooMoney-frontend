@@ -48,15 +48,15 @@ function choose(code: string) {
 
 <template>
   <Modal :open="open" :title="title ?? t('currencyPicker.title')" :top="top" @close="emit('close')">
-    <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="search" />
+    <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="input search" />
 
     <template v-if="favoriteList.length">
       <p class="group-label">{{ t('currencyPicker.favorites') }}</p>
       <div
         v-for="c in favoriteList"
         :key="c.code"
-        class="option"
-        :class="{ active: c.code === selected }"
+        class="option-row"
+        :class="{ selected: c.code === selected }"
         role="button"
         tabindex="0"
         @click="choose(c.code)"
@@ -66,6 +66,7 @@ function choose(code: string) {
           <MdiIcon name="mdiStar" :size="18" color="var(--accent)" />
         </button>
         <span class="option-label">{{ currencyLabel(c.code) }}</span>
+        <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
       </div>
     </template>
 
@@ -73,8 +74,8 @@ function choose(code: string) {
     <div
       v-for="c in otherList"
       :key="c.code"
-      class="option"
-      :class="{ active: c.code === selected }"
+      class="option-row"
+      :class="{ selected: c.code === selected }"
       role="button"
       tabindex="0"
       @click="choose(c.code)"
@@ -84,66 +85,24 @@ function choose(code: string) {
         <MdiIcon name="mdiStarOutline" :size="18" color="var(--text-muted)" />
       </button>
       <span class="option-label">{{ currencyLabel(c.code) }}</span>
+      <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
     </div>
-    <p v-if="!filtered.length" class="hint">{{ t('currencyPicker.notFound') }}</p>
+    <p v-if="!filtered.length" class="empty">{{ t('currencyPicker.notFound') }}</p>
 
     <p v-if="hint" class="hint footer-hint">{{ hint }}</p>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
+/* .input, .group-label, .option-row / .option-label, .empty and .hint are
+   global — see DESIGN.md. */
 .search {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 14px;
-  font-size: 14px;
-  color: var(--text-primary);
-  outline: none;
   width: 100%;
   margin-bottom: 8px;
 }
 
-.group-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin: 12px 4px 4px;
-}
-
 .group-label:first-of-type {
   margin-top: 4px;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 9px 8px;
-  border-radius: var(--radius-sm);
-  font-size: 13.5px;
-  color: var(--text-primary);
-  cursor: pointer;
-  text-align: left;
-
-  @include hover() {
-    background: var(--surface-2);
-  }
-}
-
-.option.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.option-label {
-  flex: 1;
-  min-width: 0;
 }
 
 .star {
@@ -158,16 +117,10 @@ function choose(code: string) {
   flex-shrink: 0;
 }
 
-.hint {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  padding: 8px 8px 2px;
-  margin: 0;
-}
-
 .footer-hint {
   border-top: 1px solid var(--border);
-  padding-top: 10px;
+  padding: 10px 8px 0;
   margin-top: 8px;
 }
 </style>
+

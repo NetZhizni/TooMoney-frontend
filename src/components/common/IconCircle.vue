@@ -14,8 +14,10 @@ const props = withDefaults(
   { size: 56 },
 )
 
-const bg = computed(() => (props.muted ? withAlpha('#9a9a9e', 0.16) : withAlpha(props.color, 0.8)))
-const iconColor = computed(() => (props.muted ? '#9a9a9e' : '#ffffff'))
+// Muted follows the theme's --text-muted (it differs between light and dark);
+// a colored circle always carries a white glyph (--on-accent).
+const bg = computed(() => (props.muted ? 'color-mix(in srgb, var(--text-muted) 16%, transparent)' : withAlpha(props.color, 0.8)))
+const iconColor = computed(() => (props.muted ? 'var(--text-muted)' : 'var(--on-accent)'))
 const iconSize = computed(() => Math.round(props.size * 0.46))
 </script>
 
@@ -39,6 +41,6 @@ const iconSize = computed(() => Math.round(props.size * 0.46))
 }
 
 .icon-circle.square {
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
 }
 </style>

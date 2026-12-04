@@ -90,38 +90,33 @@ function confirm() {
       {{ t('receipts.pickerEmpty') }}
     </div>
 
-    <div v-else class="op-list">
+    <div v-else class="op-list compact-rows">
       <button v-for="tx in candidates" :key="tx.id" type="button" class="op-row" @click="toggle(tx.id)">
         <MdiIcon
           :name="selected.has(tx.id) ? 'mdiCheckCircle' : 'mdiCircleOutline'"
           :size="20"
           :color="selected.has(tx.id) ? 'var(--accent)' : 'var(--text-muted)'"
         />
-        <IconCircle :icon="itemIcon(tx)" :color="itemColor(tx)" :size="38" />
-        <span class="op-text">
-          <span class="op-title">{{ itemTitle(tx) }}</span>
-          <span v-if="tx.note" class="op-note">{{ tx.note }}</span>
+        <IconCircle :icon="itemIcon(tx)" :color="itemColor(tx)" :size="36" />
+        <span class="row-text">
+          <span class="row-title">{{ itemTitle(tx) }}</span>
+          <span v-if="tx.note" class="row-note">{{ tx.note }}</span>
         </span>
-        <span class="op-amount" :class="tx.type">
+        <span class="row-amount" :class="tx.type">
           {{ tx.type === 'income' ? '+' : '-' }}{{ formatMoney(tx.amount, tx.currency, { currencyDisplay: accountCurrencyDisplay }) }}
         </span>
       </button>
     </div>
 
-    <button type="button" class="btn btn-primary confirm-btn" :disabled="!selected.size" @click="confirm">
+    <button type="button" class="btn btn-primary btn-block confirm-btn" :disabled="!selected.size" @click="confirm">
       {{ t('receipts.pickerAdd') }}{{ selected.size ? ` (${selected.size})` : '' }}
     </button>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
-.empty {
-  font-size: 13px;
-  color: var(--text-muted);
-  padding: 20px 4px;
-  text-align: center;
-}
-
+/* Rows reuse the global row content (one size down via .compact-rows) — same
+   look as the receipt lines they become. .empty and .btn-block are global. */
 .op-list {
   display: flex;
   flex-direction: column;
@@ -135,46 +130,15 @@ function confirm() {
   width: 100%;
   background: var(--surface-2);
   border: none;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
   cursor: pointer;
   text-align: left;
-}
-
-.op-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.op-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  @include lineClamp(1);
-}
-
-.op-note {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.op-amount {
-  font-size: 13.5px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.op-amount.expense {
-  color: var(--expense);
-}
-.op-amount.income {
-  color: var(--income);
+  color: inherit;
 }
 
 .confirm-btn {
-  width: 100%;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 </style>
+

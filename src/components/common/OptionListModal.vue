@@ -30,8 +30,8 @@ function choose(value: string) {
     <button
       v-for="opt in options"
       :key="opt.value"
-      class="option"
-      :class="{ active: opt.value === props.selected }"
+      class="option-row"
+      :class="{ selected: opt.value === props.selected }"
       @click="choose(opt.value)"
     >
       <span class="option-text">
@@ -44,43 +44,13 @@ function choose(value: string) {
 </template>
 
 <style lang="scss" scoped>
-.option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 10px 8px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-
-  @include hover() {
-    background: var(--surface-2);
-  }
-}
-
-.option.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
+/* .option-row / .option-label / .option-sub are global (styles/_content.scss). */
 .option-text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-}
-
-.option-label {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.option-sub {
-  font-size: 11.5px;
-  color: var(--text-muted);
+  gap: 2px;
 }
 </style>
+

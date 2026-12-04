@@ -19,8 +19,8 @@ const visible = computed(() => !authStore.localMode && syncIssues.unseen.length 
   <Transition name="toast">
     <div v-if="visible" class="toast" role="alert">
       <MdiIcon name="mdiCloudAlertOutline" :size="22" color="var(--expense)" />
-      <span class="text">{{ t('sync.issues.toast') }}</span>
-      <div class="actions">
+      <span class="toast-text">{{ t('sync.issues.toast') }}</span>
+      <div class="toast-actions">
         <button class="btn btn-ghost" @click="syncIssues.markSeen()">{{ t('common.close') }}</button>
         <button class="btn btn-primary" @click="syncIssues.openDetails()">{{ t('sync.issues.view') }}</button>
       </div>
@@ -30,32 +30,9 @@ const visible = computed(() => !authStore.localMode && syncIssues.unseen.length 
 
 <style lang="scss" scoped>
 // Top of the screen, so it never stacks on top of UpdateToast at the bottom.
+/* .toast / .toast-text / .toast-actions are global (styles/_content.scss). */
 .toast {
-  position: fixed;
-  left: 50%;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
-  transform: translateX(-50%);
-  z-index: 200;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  background: var(--surface);
-  color: var(--text-primary);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  width: min(460px, calc(100vw - 24px));
-}
-
-.text {
-  flex: 1;
-  font-size: 14px;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .actions .btn {

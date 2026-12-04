@@ -336,7 +336,7 @@ const dualCurrencySym = computed(() =>
         :aria-label="showEquals ? t('transactions.keypad.equals') : t('common.save')"
         @click="showEquals ? pressEquals() : $emit('submit')"
       >
-        <MdiIcon :name="showEquals ? 'mdiEqual' : 'mdiCheck'" :size="24" color="#fff" />
+        <MdiIcon :name="showEquals ? 'mdiEqual' : 'mdiCheck'" :size="24" color="var(--on-accent)" />
       </button>
       <button type="button" class="key op" :class="{ active: active.pendingOp === '−' }" @click="pressOperator('−')">−</button>
       <button type="button" class="key" @click="pressDigit('1')">1</button>
@@ -391,16 +391,16 @@ const dualCurrencySym = computed(() =>
 }
 
 .amount-tile.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--accent-soft);
 }
 
 .amount-tile .amount-number,
 .amount-tile .amount-currency {
-  font-size: 17px;
+  font-size: var(--fs-headline);
 }
 
 .amount-type-label {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
 }
 
@@ -416,14 +416,14 @@ const dualCurrencySym = computed(() =>
 }
 
 .amount-number {
-  font-size: 34px;
+  font-size: var(--fs-display);
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.1;
 }
 
 .amount-currency {
-  font-size: 20px;
+  font-size: var(--fs-title);
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -441,7 +441,7 @@ const dualCurrencySym = computed(() =>
   color: var(--text-primary);
   border-radius: var(--radius-sm);
   min-height: 52px;
-  font-size: 19px;
+  font-size: var(--fs-title);
   font-weight: 500;
   cursor: pointer;
   display: flex;

@@ -683,17 +683,19 @@
 
   <div
     v-if="!groups.length"
-    class="empty"
+    class="empty-state"
   >
-    {{
-      filterCategory
-        ? t('transactions.ops.emptyForCategory')
-        : filterAccount
-          ? t('transactions.ops.emptyForAccount')
-          : filterTag
-            ? t('transactions.ops.emptyForTag')
-            : t('transactions.ops.emptyForPeriod')
-    }}
+    <p class="empty">
+      {{
+        filterCategory
+          ? t('transactions.ops.emptyForCategory')
+          : filterAccount
+            ? t('transactions.ops.emptyForAccount')
+            : filterTag
+              ? t('transactions.ops.emptyForTag')
+              : t('transactions.ops.emptyForPeriod')
+      }}
+    </p>
   </div>
 
   <div
@@ -770,8 +772,7 @@
             >
               <MdiIcon
                 name="mdiClockOutline"
-                :size="11"
-                color="#fff"
+                :size="10"
               />
             </span>
           </div>
@@ -868,14 +869,13 @@
       <div class="fab-row">
         <button
           v-if="canScanReceipts"
-          class="fab fab-scan"
+          class="fab fab--secondary"
           :aria-label="t('transactions.ops.scanReceiptAria')"
           @click="openReceiptCapture"
         >
           <MdiIcon
             name="mdiCameraOutline"
             :size="22"
-            color="#fff"
           />
         </button>
         <button
@@ -886,7 +886,6 @@
           <MdiIcon
             name="mdiPlus"
             :size="26"
-            color="#fff"
           />
         </button>
       </div>
@@ -923,7 +922,7 @@
     border-radius: var(--radius-pill);
     padding: 6px 8px 6px 6px;
     box-shadow: var(--shadow-sm);
-    font-size: 13px;
+    font-size: var(--fs-footnote);
     font-weight: 600;
     width: fit-content;
   }
@@ -937,7 +936,7 @@
     border-radius: var(--radius-pill);
     padding: 8px 14px;
     box-shadow: var(--shadow-sm);
-    font-size: 13px;
+    font-size: var(--fs-footnote);
     font-weight: 600;
     color: var(--text-secondary);
     cursor: pointer;
@@ -951,7 +950,7 @@
     height: 22px;
     border-radius: 50%;
     cursor: pointer;
-    font-size: 11px;
+    font-size: var(--fs-caption-sm);
     line-height: 1;
   }
 
@@ -978,25 +977,18 @@
   }
 
   .balance-bar .label {
-    font-size: 11px;
+    font-size: var(--fs-caption-sm);
     color: var(--text-muted);
   }
 
   .balance-bar .value {
-    font-size: 15px;
+    font-size: var(--fs-callout);
     font-weight: 700;
     color: var(--income);
   }
 
   .balance-bar .value.negative {
     color: var(--expense);
-  }
-
-  .empty {
-    text-align: center;
-    color: var(--text-muted);
-    margin-top: 40px;
-    font-size: 14px;
   }
 
   .day-group {
@@ -1020,7 +1012,7 @@
   }
 
   .day-num {
-    font-size: 18px;
+    font-size: var(--fs-headline);
     font-weight: 700;
     color: var(--text-secondary);
   }
@@ -1032,21 +1024,21 @@
   }
 
   .weekday {
-    font-size: 10.5px;
+    font-size: var(--fs-caption-sm);
     color: var(--text-muted);
     letter-spacing: 0.03em;
     text-transform: uppercase;
   }
 
   .monthyear {
-    font-size: 10.5px;
+    font-size: var(--fs-caption-sm);
     color: var(--text-muted);
     letter-spacing: 0.03em;
     text-transform: uppercase;
   }
 
   .day-total {
-    font-size: 14px;
+    font-size: var(--fs-body);
     font-weight: 700;
     color: var(--income);
   }
@@ -1078,10 +1070,12 @@
     background: var(--surface);
     border: none;
     border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
     padding: 10px 12px;
     margin-bottom: 6px;
     cursor: pointer;
     text-align: left;
+    color: inherit;
   }
 
   .row--static {
@@ -1102,101 +1096,9 @@
     display: flex;
   }
 
-  .row-icon-wrap {
-    position: relative;
-    flex-shrink: 0;
-  }
-
-  .pending-badge {
-    position: absolute;
-    bottom: -2px;
-    right: -2px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--text-muted);
-    border: 2px solid var(--surface);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .owner-badge {
-    position: absolute;
-    bottom: -2px;
-    left: -2px;
-  }
-
-  .row-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .row-title {
-    font-size: 14.5px;
-    font-weight: 600;
-    @include lineClamp(1);
-  }
-
-  .row-sub {
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .row-note {
-    font-size: 12px;
-    color: var(--text-muted);
-    font-style: italic;
-  }
-
-  .row-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 3px;
-  }
-
-  .row-tag-chip {
-    color: #fff;
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1;
-    border-radius: var(--radius-pill);
-    padding: 3px 8px;
-    @include lineClamp(1);
-  }
-
-  .row-amount-col {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 1px;
-    flex-shrink: 0;
-  }
-
-  .row-amount {
-    font-size: 14.5px;
-    font-weight: 700;
-    flex-shrink: 0;
-  }
-
-  .row-amount.expense {
-    color: var(--expense);
-  }
-  .row-amount.income {
-    color: var(--income);
-  }
-  .row-amount.transfer {
-    color: var(--transfer);
-  }
-
-  .row-amount-secondary {
-    font-size: 11.5px;
-    font-weight: 600;
-    opacity: 0.75;
-  }
+  /* Row content (.row-icon-wrap, .row-title, .row-amount, badges, tag chips…)
+     is styled globally in styles/_content.scss — shared with SearchModal,
+     ReceiptGroupCard and RecurringView. */
 
   /* Reserves scroll room below the last row for the .fab-clearance div
    rendered right after the list — see the template comment there. Desktop
@@ -1216,58 +1118,9 @@
     }
   }
 
-  /* Anchors both fab buttons as one bottom-right group — .merge-bar takes
-   this exact spot (see below) when select mode replaces it. */
-  .fab-row {
-    position: fixed;
-    right: 24px;
-    bottom: 32px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    z-index: 15;
-  }
-
-  .fab {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    border: none;
-    background: var(--accent);
-    box-shadow: var(--shadow-md);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    @include transition();
-  }
-
-  .fab:active {
-    transform: scale(0.9);
-  }
-
-  .fab-scan {
-    width: 46px;
-    height: 46px;
-    background: var(--text-secondary);
-  }
-
-  @include laptop() {
-    .fab-row {
-      /* 84px clearance above .bottom-nav, plus the iOS home-indicator inset
-     that .bottom-nav's own padding already grows by — without it the row
-     sits lower than the nav bar's real (safe-area-inflated) height and its
-     bottom half renders underneath the bar on notched iOS PWAs. */
-      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    }
-    .merge-bar {
-      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    }
-  }
-
-  /* Same anchor (right/bottom) as .fab-row, so the merge confirmation
-   appears exactly where the fab buttons were instead of a full-width bar. */
+  /* .fab-row / .fab / .fab--secondary are global (styles/_buttons.scss).
+   .merge-bar reuses the .fab-row anchor, so the merge confirmation appears
+   exactly where the fab buttons were instead of a full-width bar. */
   .merge-bar {
     display: flex;
     align-items: center;
@@ -1281,7 +1134,7 @@
 
   .merge-count {
     flex: 1;
-    font-size: 13.5px;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: var(--text-secondary);
   }

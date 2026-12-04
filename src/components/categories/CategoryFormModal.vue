@@ -240,11 +240,11 @@ function toggleParent(id: string | null) {
 
 <template>
   <Modal :open="open" :title="isEdit ? t('categories.form.editTitle') : t('categories.form.newTitle')" @close="emit('close')">
-    <button type="button" class="preview" :aria-label="t('categories.form.editIconColor')" @click="showIconColorPicker = true">
-      <span class="preview-inner">
+    <button type="button" class="icon-preview" :aria-label="t('categories.form.editIconColor')" @click="showIconColorPicker = true">
+      <span class="icon-preview-inner">
         <IconCircle :icon="form.icon" :color="form.color" :size="72" />
-        <span class="preview-edit-badge">
-          <MdiIcon name="mdiPencilOutline" :size="14" color="var(--surface)" />
+        <span class="icon-preview-badge">
+          <MdiIcon name="mdiPencilOutline" :size="14" />
         </span>
       </span>
     </button>
@@ -303,13 +303,13 @@ function toggleParent(id: string | null) {
       <span class="hint">{{ t('categories.form.currencyDisplayHint') }}</span>
     </template>
 
-    <button class="btn btn-primary submit" :disabled="!!error" @click="submit">
+    <button class="btn btn-primary btn-block submit" :disabled="!!error" @click="submit">
       {{ isEdit ? t('common.save') : t('categories.form.create') }}
     </button>
 
     <template v-if="isEdit">
       <button
-        class="btn btn-secondary merge-btn"
+        class="btn btn-secondary btn-block merge-btn"
         :disabled="!mergeCandidates.length"
         @click="showMergePicker = true"
       >
@@ -373,33 +373,6 @@ function toggleParent(id: string | null) {
 </template>
 
 <style scoped>
-.preview {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 16px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-}
-.preview-inner {
-  position: relative;
-  display: inline-flex;
-}
-.preview-edit-badge {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 /* FieldRow already carries its own bottom margin — these sit right under one
    without a wrapping `.field`'s gap, so give them their own breathing room. */
 .hint,
@@ -407,24 +380,11 @@ function toggleParent(id: string | null) {
   display: block;
   margin: -2px 2px 10px;
 }
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-}
 .submit {
-  width: 100%;
   margin-top: 4px;
 }
 .merge-btn {
-  width: 100%;
   margin-top: 20px;
-}
-.danger-zone {
-  display: flex;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 .danger-zone .btn {
   flex: 1;

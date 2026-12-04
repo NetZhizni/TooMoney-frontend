@@ -18,8 +18,8 @@ async function onUpdateClick() {
 <template>
   <Transition name="toast">
     <div v-if="updateAvailable && !dismissed" class="toast" role="status">
-      <span class="text">{{ t('common.updateAvailable') }}</span>
-      <div class="actions">
+      <span class="toast-text">{{ t('common.updateAvailable') }}</span>
+      <div class="toast-actions">
         <button class="btn btn-ghost" :disabled="applying" @click="dismissed = true">{{ t('common.later') }}</button>
         <button class="btn btn-primary" :disabled="applying" @click="onUpdateClick">
           {{ applying ? t('common.updating') : t('common.update') }}
@@ -30,38 +30,15 @@ async function onUpdateClick() {
 </template>
 
 <style lang="scss" scoped>
+/* .toast / .toast-text / .toast-actions are global (styles/_content.scss). */
 .toast {
-  position: fixed;
-  left: 50%;
   bottom: 24px;
-  transform: translateX(-50%);
-  z-index: 200;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px 12px 18px;
-  background: var(--surface);
-  color: var(--text-primary);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  width: min(420px, calc(100vw - 24px));
 }
 
 @include laptop() {
   .toast {
     bottom: 84px;
   }
-}
-
-.text {
-  flex: 1;
-  font-size: 14px;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .actions .btn {

@@ -61,31 +61,31 @@ function confirm() {
 </script>
 
 <template>
-  <div class="onboarding-shell">
-    <div class="card">
-      <button type="button" class="back-link" @click="emit('backToLanguage')">
+  <div class="auth-shell">
+    <div class="auth-card">
+      <button type="button" class="auth-back" @click="emit('backToLanguage')">
         <MdiIcon name="mdiArrowLeft" :size="16" />
         {{ t('languageOnboarding.backButton') }}
       </button>
 
       <MdiIcon name="mdiCurrencyUsd" :size="44" color="var(--accent)" />
       <h1>{{ t('baseCurrencyOnboarding.title') }}</h1>
-      <p class="hint">{{ t('baseCurrencyOnboarding.hint') }}</p>
+      <p class="auth-lead">{{ t('baseCurrencyOnboarding.hint') }}</p>
 
-      <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="search" />
+      <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="input" />
 
-      <div class="list">
+      <div class="auth-list currency-list">
         <template v-if="favoriteList.length">
           <p class="group-label">{{ t('currencyPicker.favorites') }}</p>
           <button
             v-for="c in favoriteList"
             :key="c.code"
             type="button"
-            class="currency-row"
+            class="option-row"
             :class="{ selected: c.code === selected }"
             @click="choose(c.code)"
           >
-            <span class="currency-label">{{ currencyLabel(c.code) }}</span>
+            <span class="option-label">{{ currencyLabel(c.code) }}</span>
             <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
           </button>
         </template>
@@ -95,17 +95,17 @@ function confirm() {
           v-for="c in otherList"
           :key="c.code"
           type="button"
-          class="currency-row"
+          class="option-row"
           :class="{ selected: c.code === selected }"
           @click="choose(c.code)"
         >
-          <span class="currency-label">{{ currencyLabel(c.code) }}</span>
+          <span class="option-label">{{ currencyLabel(c.code) }}</span>
           <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
         </button>
-        <p v-if="!filtered.length" class="hint">{{ t('currencyPicker.notFound') }}</p>
+        <p v-if="!filtered.length" class="empty">{{ t('currencyPicker.notFound') }}</p>
       </div>
 
-      <button type="button" class="btn btn-primary confirm-btn" @click="confirm">
+      <button type="button" class="btn btn-primary btn-block" @click="confirm">
         {{ t('languageOnboarding.confirmButton') }}
       </button>
     </div>
@@ -113,120 +113,18 @@ function confirm() {
 </template>
 
 <style lang="scss" scoped>
-.onboarding-shell {
-  @include viewportHeight('height');
-  @include viewportHeight('min-height');
-  @include overflow(y);
-  display: flex;
-  justify-content: center;
-  padding: 24px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  max-width: 380px;
-  width: 100%;
-  // Same auto-margin reasoning as LanguageOnboardingView.vue's own .card.
-  margin: auto 0;
-}
-
-.back-link {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  border: none;
-  background: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-  cursor: pointer;
-  padding: 0;
-  margin-bottom: 4px;
-}
-
-.card h1 {
-  margin: 4px 0 0;
-  font-size: 20px;
-  line-height: 1.4;
-}
-
-.hint {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0 0 4px;
-}
-
-.search {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 14px;
-  font-size: 14px;
-  color: var(--text-primary);
-  outline: none;
-  width: 100%;
-}
-
-.list {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* Layout comes from the shared setup-flow primitives (.auth-*, styles/_auth.scss);
+   rows are the global .option-row, eyebrows the global .group-label. */
+.currency-list {
   max-height: min(40vh, 320px);
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px;
 }
 
 .group-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin: 8px 4px 4px;
   text-align: left;
 }
 
 .group-label:first-of-type {
   margin-top: 2px;
 }
-
-.currency-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 9px 8px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-  font-size: 13.5px;
-  color: var(--text-primary);
-
-  @include hover() {
-    background: var(--surface-2);
-  }
-}
-
-.currency-row.selected {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-.currency-label {
-  flex: 1;
-  min-width: 0;
-}
-
-.confirm-btn {
-  width: 100%;
-  margin-top: 4px;
-}
 </style>
+

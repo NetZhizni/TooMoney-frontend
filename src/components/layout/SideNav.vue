@@ -64,7 +64,7 @@ function onTabClick(tab: (typeof tabs)[number]) {
   align-items: center;
   gap: 8px;
   font-weight: 700;
-  font-size: 17px;
+  font-size: var(--fs-headline);
   padding: 0 10px 20px;
 }
 
@@ -72,11 +72,11 @@ function onTabClick(tab: (typeof tabs)[number]) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 14px;
+  padding: 10px 14px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   text-decoration: none;
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 500;
   @include transition();
 
@@ -91,6 +91,6 @@ function onTabClick(tab: (typeof tabs)[number]) {
 
 .item.active {
   background: var(--surface-2);
-  color: var(--nav-active);
+  color: var(--accent);
 }
 </style>

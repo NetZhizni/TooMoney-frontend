@@ -321,17 +321,17 @@ async function togglePause() {
       </button>
     </div>
 
-    <div v-if="form.type !== 'transfer' && subcategories.length" class="subcat-row scrollbar-none">
+    <div v-if="form.type !== 'transfer' && subcategories.length" class="chip-scroller scrollbar-none">
       <button
         v-for="s in subcategories"
         :key="s.id"
         type="button"
-        class="subcat-chip"
+        class="chip subcat-chip"
         :class="{ selected: s.id === form.subcategoryId }"
         :style="s.id === form.subcategoryId ? { background: s.color, borderColor: s.color } : undefined"
         @click="pickSubcategory(s.id)"
       >
-        <MdiIcon :name="s.icon" :size="15" :color="s.id === form.subcategoryId ? '#fff' : s.color" />
+        <MdiIcon :name="s.icon" :size="15" :color="s.id === form.subcategoryId ? 'var(--on-accent)' : s.color" />
         <span>{{ s.name }}</span>
       </button>
     </div>
@@ -392,7 +392,7 @@ async function togglePause() {
     </div>
 
     <span v-if="error" class="field-error submit-error">{{ error }}</span>
-    <button class="btn btn-primary submit" :disabled="!!error" @click="submit">
+    <button class="btn btn-primary btn-block submit" :disabled="!!error" @click="submit">
       {{ isEdit ? t('common.save') : t('common.add') }}
     </button>
 
@@ -464,14 +464,14 @@ async function togglePause() {
   align-items: center;
   gap: 10px;
   border: none;
-  color: #fff;
+  color: var(--on-accent);
   padding: 14px;
   cursor: pointer;
   text-align: left;
 }
 
 .op-half + .op-half {
-  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
 }
 
 .op-half.placeholder {
@@ -504,12 +504,12 @@ async function togglePause() {
 }
 
 .op-label {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   opacity: 0.85;
 }
 
 .op-value {
-  font-size: 14.5px;
+  font-size: var(--fs-callout);
   font-weight: 700;
   max-width: 100%;
   @include lineClamp(1);
@@ -518,36 +518,6 @@ async function togglePause() {
 .op-half.placeholder .op-value {
   color: var(--text-muted);
   font-weight: 600;
-}
-
-.subcat-row {
-  display: flex;
-  gap: 8px;
-  @include overflow(x);
-  padding: 2px 2px 10px;
-}
-
-.subcat-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  border-radius: var(--radius-pill);
-  padding: 7px 13px;
-  font-size: 12.5px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.subcat-chip.selected {
-  color: #fff;
-  border-color: transparent;
-}
-
-.muted {
-  color: var(--text-muted);
 }
 
 .schedule {
@@ -561,12 +531,6 @@ async function togglePause() {
   margin-bottom: 4px;
 }
 
-.hint {
-  display: block;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
 .hint.below {
   margin: -2px 2px 10px;
 }
@@ -575,18 +539,6 @@ async function togglePause() {
   display: block;
   text-align: center;
   margin-bottom: 8px;
-}
-
-.submit {
-  width: 100%;
-}
-
-.danger-zone {
-  display: flex;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 
 .danger-zone .btn {

@@ -41,6 +41,7 @@ function choose(id: string) {
 </template>
 
 <style lang="scss" scoped>
+/* .empty is global — see DESIGN.md. Same grid as CategoriesDataView. */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, 85px);
@@ -48,7 +49,7 @@ function choose(id: string) {
   justify-items: center;
   align-items: center;
   align-content: center;
-  gap: 14px 3px;
+  gap: 14px 4px;
 }
 
 .cell {
@@ -68,7 +69,7 @@ function choose(id: string) {
 }
 
 .name {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-secondary);
   text-align: center;
   max-width: 100%;
@@ -79,11 +80,5 @@ function choose(id: string) {
   color: var(--text-primary);
   font-weight: 600;
 }
-
-.empty {
-  font-size: 13px;
-  color: var(--text-muted);
-  padding: 12px 4px;
-  text-align: center;
-}
 </style>
+

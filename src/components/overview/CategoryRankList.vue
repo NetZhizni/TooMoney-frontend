@@ -89,7 +89,7 @@ function pct(amount: number): number {
 .rank-top {
   display: flex;
   justify-content: space-between;
-  font-size: 13.5px;
+  font-size: var(--fs-body);
 }
 
 .rank-name {
@@ -116,16 +116,11 @@ function pct(amount: number): number {
 }
 
 .rank-pct {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   width: 34px;
   text-align: right;
   flex-shrink: 0;
 }
 
-.empty {
-  color: var(--text-muted);
-  font-size: 13px;
-  text-align: center;
-}
 </style>

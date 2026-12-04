@@ -79,8 +79,9 @@ const open = ref(false)
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 11px 14px;
-  font-size: 15px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: var(--fs-callout);
   color: var(--text-primary);
   cursor: pointer;
   text-align: left;

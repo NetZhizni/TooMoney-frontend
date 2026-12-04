@@ -120,18 +120,18 @@ useECharts(chartEl, option)
 }
 
 .ring-title {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
   margin-bottom: 2px;
 }
 
 .ring-amount-primary {
-  font-size: 17px;
+  font-size: var(--fs-headline);
   font-weight: 700;
 }
 
 .ring-amount-secondary {
-  font-size: 15px;
+  font-size: var(--fs-callout);
   font-weight: 600;
 }
 

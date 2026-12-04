@@ -51,13 +51,13 @@ const {
 </script>
 
 <template>
-  <div class="login-shell">
-    <div class="card">
+  <div class="auth-shell">
+    <div class="auth-card">
       <MdiIcon name="mdiWalletOutline" :size="48" color="var(--accent)" />
       <h1>TooMoney</h1>
-      <p class="hint">{{ t('login.signInHint') }}</p>
+      <p class="auth-lead">{{ t('login.signInHint') }}</p>
 
-      <button class="btn btn-primary signin-btn" :disabled="signingIn" @click="handleSignIn">
+      <button class="btn btn-primary btn-block" :disabled="signingIn" @click="handleSignIn">
         {{ signingIn ? t('login.signingIn') : t('login.signInButton') }}
       </button>
 
@@ -80,7 +80,7 @@ const {
         </div>
 
         <template v-else>
-          <label class="field-label" for="login-server-url">{{ t('server.settings.changeLabel') }}</label>
+          <label class="auth-label" for="login-server-url">{{ t('server.settings.changeLabel') }}</label>
           <input
             id="login-server-url"
             v-model="newServerUrl"
@@ -91,9 +91,9 @@ const {
             spellcheck="false"
             :placeholder="t('server.setup.urlPlaceholder')"
             :disabled="switchingServer"
-            class="url-input"
+            class="input"
           />
-          <div class="server-actions">
+          <div class="btn-row server-actions">
             <button type="button" class="btn btn-primary" :disabled="switchingServer || !newServerUrl.trim()" @click="confirmChangeServer">
               {{ switchingServer ? t('server.switching') : t('server.settings.changeButton') }}
             </button>
@@ -101,7 +101,7 @@ const {
               {{ t('common.cancel') }}
             </button>
           </div>
-          <p v-if="serverSwitchError" class="error">{{ serverSwitchError }}</p>
+          <p v-if="serverSwitchError" class="field-error">{{ serverSwitchError }}</p>
         </template>
       </div>
     </div>
@@ -109,47 +109,10 @@ const {
 </template>
 
 <style lang="scss" scoped>
-.login-shell {
-  @include viewportHeight('height');
-  @include viewportHeight('min-height');
-  display: flex;
-  align-items: center;
-  // `safe` keeps this the same centered layout while there's room, but falls
-  // back to top-aligned once the card is taller than the viewport — plain
-  // `center` would otherwise crop the card evenly off both edges and leave
-  // no way to scroll up to the part cut off above.
-  align-items: safe center;
-  justify-content: center;
-  padding: 24px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  max-width: 340px;
-}
-
-.card h1 {
-  margin: 4px 0 0;
-  font-size: 22px;
-}
-
-.hint {
-  color: var(--text-secondary);
-  font-size: 14px;
-  margin: 0 0 8px;
-}
-
-.signin-btn {
-  width: 100%;
-}
-
+/* Layout comes from the shared setup-flow primitives (.auth-*, styles/_auth.scss). */
 .denied {
   color: var(--expense);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   margin-top: 12px;
 }
 
@@ -164,7 +127,7 @@ const {
 }
 
 .current-server {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   margin: 0;
   word-break: break-all;
@@ -181,7 +144,7 @@ const {
   border: none;
   background: none;
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   cursor: pointer;
   padding: 2px;
 }
@@ -191,41 +154,9 @@ const {
   cursor: not-allowed;
 }
 
-.field-label {
-  text-align: left;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-top: 4px;
-}
-
-.url-input {
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-primary);
-  font-size: 14px;
-}
-
-.url-input:disabled {
-  opacity: 0.6;
-}
-
 .server-actions {
-  display: flex;
-  gap: 8px;
   margin-top: 2px;
 }
 
-.server-actions .btn {
-  flex: 1;
-}
-
-.error {
-  color: var(--expense);
-  font-size: 12.5px;
-  margin: 2px 0 0;
-}
 </style>
+

@@ -66,7 +66,7 @@ async function createTag() {
         :style="isSelected(tg.id) ? { background: tg.color, borderColor: tg.color } : undefined"
         @click="toggle(tg.id)"
       >
-        <MdiIcon v-if="isSelected(tg.id)" name="mdiCheck" :size="14" color="#fff" />
+        <MdiIcon v-if="isSelected(tg.id)" name="mdiCheck" :size="14" />
         <span v-else class="chip-dot" :style="{ background: tg.color }" />
         <span>{{ tg.name }}</span>
       </button>
@@ -76,7 +76,7 @@ async function createTag() {
       <input
         v-model="newTagName"
         type="text"
-        class="field-row-value new-tag-input"
+        class="input new-tag-input"
         :placeholder="t('tags.picker.newTagPlaceholder')"
         @keyup.enter="createTag"
       />
@@ -88,42 +88,15 @@ async function createTag() {
 </template>
 
 <style lang="scss" scoped>
-.empty {
-  font-size: 13px;
-  color: var(--text-muted);
-  padding: 4px 0 12px;
-  text-align: center;
-}
-
+/* .empty, .chip (+ .selected) and .chip-grid are global — see DESIGN.md. The
+   selected chip's fill is the tag's own color (inline style). */
 .chip-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   margin-bottom: 16px;
 }
 
-.chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  border-radius: var(--radius-pill);
-  padding: 8px 14px;
-  font-size: 13px;
-  cursor: pointer;
-  @include transition();
-}
-
-.chip.selected {
-  color: #fff;
-  border-color: transparent;
-}
-
 .chip-dot {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -138,9 +111,6 @@ async function createTag() {
 .new-tag-input {
   flex: 1;
   min-width: 0;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
 }
 </style>
+

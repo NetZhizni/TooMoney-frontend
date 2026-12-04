@@ -203,16 +203,16 @@ async function handleDeleteRequest() {
     </div>
     <div class="view-scroll">
       <div class="view-scroll-content">
-        <p v-if="readOnly" class="hint">{{ t('layout.settings.viewingOtherHint') }}</p>
+        <p v-if="readOnly" class="page-intro">{{ t('layout.settings.viewingOtherHint') }}</p>
         <template v-else>
-          <p class="hint">{{ t('recurring.hint') }}</p>
+          <p class="page-intro">{{ t('recurring.hint') }}</p>
 
-          <button class="btn btn-primary add-btn" @click="openNew">
+          <button class="btn btn-primary btn-block" @click="openNew">
             <MdiIcon name="mdiPlus" :size="18" />
             {{ t('recurring.add') }}
           </button>
 
-          <section v-if="dueRows.length" class="card due-card">
+          <section v-if="dueRows.length" class="card due-card compact-rows">
             <h3 class="card-title">
               <MdiIcon name="mdiBellRingOutline" :size="16" color="var(--accent)" />
               {{ t('recurring.dueTitle') }}
@@ -229,7 +229,7 @@ async function handleDeleteRequest() {
                 </div>
                 <span class="row-amount" :class="row.tpl.type">{{ amountLabel(row.tpl) }}</span>
               </div>
-              <div class="due-actions">
+              <div class="btn-row due-actions">
                 <button class="btn btn-secondary" @click="skip(row.tpl, row.date)">{{ t('recurring.skip') }}</button>
                 <button class="btn btn-primary" @click="book(row.tpl, row.date)">{{ t('recurring.book') }}</button>
               </div>
@@ -257,9 +257,9 @@ async function handleDeleteRequest() {
             <p class="hint">{{ t('recurring.forecastHint') }}</p>
           </section>
 
-          <section v-if="templates.all.length" class="card">
+          <section v-if="templates.all.length" class="card compact-rows">
             <h3 class="card-title">{{ t('recurring.upcomingTitle', { days: UPCOMING_DAYS }) }}</h3>
-            <p v-if="!upcomingRows.length" class="hint">{{ t('recurring.upcomingEmpty') }}</p>
+            <p v-if="!upcomingRows.length" class="empty">{{ t('recurring.upcomingEmpty') }}</p>
             <ul v-else class="list">
               <li v-for="row in upcomingRows" :key="`${row.tpl.id}-${row.date}`" class="list-row">
                 <span class="date-chip">{{ formatDate(row.date) }}</span>
@@ -272,9 +272,9 @@ async function handleDeleteRequest() {
             </ul>
           </section>
 
-          <section class="card">
+          <section class="card compact-rows">
             <h3 class="card-title">{{ t('recurring.allTitle', { count: templates.all.length }) }}</h3>
-            <p v-if="!templates.all.length" class="hint">{{ t('recurring.empty') }}</p>
+            <p v-if="!templates.all.length" class="empty">{{ t('recurring.empty') }}</p>
             <ul v-else class="list">
               <li
                 v-for="row in templateRows"
@@ -283,7 +283,7 @@ async function handleDeleteRequest() {
                 :class="{ inactive: row.status !== 'active' }"
                 @click="openEdit(row.tpl)"
               >
-                <IconCircle :icon="row.icon" :color="row.color" :size="32" :square="row.square" />
+                <IconCircle :icon="row.icon" :color="row.color" :size="36" :square="row.square" />
                 <div class="row-text">
                   <span class="row-title">{{ row.title }}</span>
                   <span class="row-sub">
@@ -308,40 +308,18 @@ async function handleDeleteRequest() {
 </template>
 
 <style lang="scss" scoped>
-.page-title {
-  font-size: 20px;
-  margin: 8px 0 4px;
-}
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 2px 0 0;
-}
-.add-btn {
-  width: 100%;
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  padding: 14px;
-  margin-top: 12px;
-}
+/* Titles, .card, .page-intro, .hint, .empty and the row content (.row-title,
+   .row-amount…, one size down via .compact-rows) are global — styles/_content.scss. */
 .due-card {
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border: 1px solid var(--accent-line);
 }
 .card-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
-  margin: 0 0 8px;
-  color: var(--text-primary);
+}
+.card .hint {
+  margin: 8px 0 0;
 }
 .due-row + .due-row {
   margin-top: 12px;
@@ -354,45 +332,7 @@ async function handleDeleteRequest() {
   gap: 10px;
 }
 .due-actions {
-  display: flex;
-  gap: 10px;
   margin-top: 10px;
-}
-.due-actions .btn {
-  flex: 1;
-}
-.row-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.row-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  @include lineClamp(1);
-}
-.row-sub {
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.row-note {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  font-style: italic;
-  @include lineClamp(1);
-}
-.row-amount {
-  font-size: 13px;
-  font-weight: 700;
-  flex-shrink: 0;
-  color: var(--text-secondary);
-}
-.row-amount.expense {
-  color: var(--expense);
-}
-.row-amount.income {
-  color: var(--income);
 }
 .list {
   list-style: none;
@@ -418,7 +358,7 @@ async function handleDeleteRequest() {
 }
 .date-chip {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-secondary);
   min-width: 76px;
@@ -427,7 +367,7 @@ async function handleDeleteRequest() {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
   padding: 4px 0;
 }
@@ -449,6 +389,7 @@ async function handleDeleteRequest() {
   color: var(--text-primary);
 }
 .forecast-line.total .value {
-  font-size: 15px;
+  font-size: var(--fs-callout);
 }
 </style>
+

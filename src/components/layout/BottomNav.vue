@@ -114,7 +114,7 @@ watch(() => route.path, () => nextTick(updateIndicator))
   gap: 2px;
   color: var(--text-muted);
   text-decoration: none;
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   flex: 1;
@@ -127,7 +127,7 @@ watch(() => route.path, () => nextTick(updateIndicator))
 }
 
 .tab.active {
-  color: var(--nav-active);
+  color: var(--accent);
 }
 
 .tab.active :deep(svg) {

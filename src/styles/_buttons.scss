@@ -1,0 +1,165 @@
+// Buttons: text buttons (.btn + variant), round icon buttons, the floating action
+// button, and the shared press feedback for tappable rows and tiles.
+@use 'mixins' as *;
+
+/* ---------- Text buttons: always `.btn` + one variant ---------- */
+.btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 10px 20px;
+  font-size: var(--fs-callout);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  @include transition();
+}
+.btn:active {
+  transform: scale(var(--press-scale));
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.btn-danger {
+  background: var(--expense);
+  color: var(--on-accent);
+}
+
+// Full-width button (form submit, sheet confirm, "add …" under a list).
+.btn-block {
+  width: 100%;
+}
+
+// Stack of buttons inside a card: one per line, so long labels never wrap
+// inside a pill.
+.btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+// Buttons sharing one line. A label never wraps inside a pill: when the
+// buttons don't fit side by side (long uk/de labels on a phone), the row
+// wraps and each button takes a full line instead.
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-row > .btn {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+/* ---------- Round icon-only button (header actions, sheet close) ---------- */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  @include transition();
+}
+.icon-btn:active {
+  transform: scale(var(--press-scale));
+}
+
+/* ---------- Floating action button(s), bottom-right ----------
+   Always rendered inside a `.fab-row` and teleported to <body>: position:fixed
+   only escapes the page transition's `transform` (App.vue animates route roots
+   with it) if the button isn't a descendant of the transformed element. */
+.fab-row {
+  position: fixed;
+  right: 24px;
+  bottom: 32px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 15;
+}
+
+@include laptop() {
+  .fab-row {
+    /* 84px clearance above .bottom-nav, plus the iOS home-indicator inset
+       that .bottom-nav's own padding already grows by — without it the row
+       sits lower than the nav bar's real (safe-area-inflated) height and its
+       bottom half renders underneath the bar on notched iOS PWAs. */
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.fab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  @include transition();
+}
+.fab:active {
+  transform: scale(0.9);
+}
+
+// Smaller, neutral companion next to the main fab (e.g. "scan receipt"): a
+// surface-colored circle with a primary-text glyph, so it reads in both themes
+// (a --text-secondary fill with a white glyph was nearly invisible in dark).
+.fab--secondary {
+  width: 46px;
+  height: 46px;
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+/* ---------- Press feedback for tappable rows and tiles ---------- */
+.tile,
+.row,
+.card-main,
+.rank-row,
+.option-row,
+.quick-btn,
+.chip {
+  @include transition();
+}
+.tile:active,
+.row:active,
+.card-main:active,
+.rank-row:active,
+.option-row:active,
+.quick-btn:active {
+  transform: scale(var(--press-scale));
+}

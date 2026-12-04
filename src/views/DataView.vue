@@ -304,7 +304,7 @@ async function handleFamilyRestoreFile(e: Event) {
         <section class="card">
           <h3 class="card-title">{{ t('layout.settings.recurringLabel', { count: templates.all.length }) }}</h3>
           <p class="hint">{{ t('layout.settings.recurringHint') }}</p>
-          <button class="btn btn-secondary wide-btn" @click="router.push('/recurring')">{{ t('layout.settings.manageRecurring') }}</button>
+          <button class="btn btn-secondary btn-block" @click="router.push('/recurring')">{{ t('layout.settings.manageRecurring') }}</button>
         </section>
 
         <section class="card">
@@ -314,7 +314,7 @@ async function handleFamilyRestoreFile(e: Event) {
             <p class="hint">{{ t('layout.settings.categoriesHint') }}</p>
             <p v-if="hasNoCategories" class="hint">{{ t('layout.settings.categoriesEmptyHint') }}</p>
             <p v-else class="hint">{{ t('layout.settings.categoriesExist') }}</p>
-            <div class="actions">
+            <div class="btn-stack">
               <button
                 class="btn btn-secondary"
                 :disabled="seedingCategories || !hasNoCategories"
@@ -341,7 +341,7 @@ async function handleFamilyRestoreFile(e: Event) {
             <p class="hint">{{ t('layout.settings.demoDataHint') }}</p>
             <p v-if="hasAnyData" class="hint">{{ t('layout.settings.demoDataBlocked') }}</p>
             <p v-else-if="hasNoCategories" class="hint">{{ t('layout.settings.demoDataNoCategories') }}</p>
-            <button class="btn btn-secondary wide-btn" :disabled="demoLoading || hasAnyData || hasNoCategories" @click="handleLoadDemo">
+            <button class="btn btn-secondary btn-block" :disabled="demoLoading || hasAnyData || hasNoCategories" @click="handleLoadDemo">
               {{ demoLoading ? t('layout.settings.addingDemo') : t('layout.settings.addDemoData') }}
             </button>
             <p v-if="statusFor('demo')" class="status">{{ statusFor('demo') }}</p>
@@ -353,14 +353,14 @@ async function handleFamilyRestoreFile(e: Event) {
           <p v-if="viewingOther" class="hint">{{ t('layout.settings.viewingOtherHint') }}</p>
           <template v-else>
             <p class="hint">{{ t('layout.settings.backupHint') }}</p>
-            <div class="actions">
+            <div class="btn-stack">
               <button class="btn btn-secondary" @click="handleExport">{{ t('layout.settings.exportJson') }}</button>
               <button class="btn btn-secondary" :disabled="importing" @click="triggerImport">{{ t('layout.settings.importJson') }}</button>
               <button class="btn btn-secondary" @click="handleExportCsv">{{ t('layout.settings.exportCsv') }}</button>
             </div>
             <input ref="fileInput" type="file" accept="application/json" hidden @change="handleImportFile" />
             <p class="hint">{{ t('layout.settings.importMergeHint') }}</p>
-            <div class="actions">
+            <div class="btn-stack">
               <button class="btn btn-secondary" :disabled="importing" @click="triggerMerge">{{ t('layout.settings.importJsonMerge') }}</button>
             </div>
             <input ref="mergeFileInput" type="file" accept="application/json" hidden @change="handleMergeFile" />
@@ -373,11 +373,11 @@ async function handleFamilyRestoreFile(e: Event) {
           <p v-if="viewingOther" class="hint">{{ t('layout.settings.viewingOtherHint') }}</p>
           <template v-else>
             <p class="hint">{{ t('layout.settings.familyBackupHint') }}</p>
-            <button class="btn btn-secondary wide-btn" :disabled="familyBackupLoading" @click="handleFamilyBackup">
+            <button class="btn btn-secondary btn-block" :disabled="familyBackupLoading" @click="handleFamilyBackup">
               {{ familyBackupLoading ? t('layout.settings.familyBackupLoading') : t('layout.settings.familyBackupButton') }}
             </button>
             <p class="hint">{{ t('layout.settings.familyRestoreHint') }}</p>
-            <button class="btn btn-secondary wide-btn" :disabled="familyRestoreLoading" @click="triggerFamilyRestore">
+            <button class="btn btn-secondary btn-block" :disabled="familyRestoreLoading" @click="triggerFamilyRestore">
               {{ familyRestoreLoading ? t('layout.settings.familyRestoreLoading') : t('layout.settings.familyRestoreButton') }}
             </button>
             <input ref="familyRestoreFileInput" type="file" accept="application/json" hidden @change="handleFamilyRestoreFile" />
@@ -391,7 +391,7 @@ async function handleFamilyRestoreFile(e: Event) {
           <p v-if="viewingOther" class="hint">{{ t('layout.settings.viewingOtherHint') }}</p>
           <template v-else>
             <p class="hint">{{ t('layout.settings.resetHint') }}</p>
-            <button class="btn btn-danger wide-btn" :disabled="resetLoading" @click="openResetConfirm">
+            <button class="btn btn-danger btn-block" :disabled="resetLoading" @click="openResetConfirm">
               {{ resetLoading ? t('layout.settings.resetting') : t('layout.settings.resetButton') }}
             </button>
             <p v-if="statusFor('reset')" class="status">{{ statusFor('reset') }}</p>
@@ -403,53 +403,22 @@ async function handleFamilyRestoreFile(e: Event) {
 </template>
 
 <style lang="scss" scoped>
-.page-title {
-  font-size: 20px;
-  margin: 8px 0 4px;
-}
-.card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  padding: 14px;
-  margin-top: 12px;
-}
+/* .page-title, .card, .card-title, .hint, .btn-block and .btn-stack are global —
+   see DESIGN.md. Buttons inside a card are stacked full-width, never side by
+   side: long labels (uk/de/…) otherwise wrap inside the pill. */
 .card.danger {
   border: 1px solid color-mix(in srgb, var(--expense) 35%, transparent);
 }
-.card-title {
-  font-size: 14px;
-  margin: 0 0 6px;
-  color: var(--text-primary);
-}
 .card-subtitle {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 500;
   color: var(--text-secondary);
   margin: 0;
 }
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 2px 0 0;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 8px;
-}
-.actions .btn {
-  flex: 1;
-  min-width: 140px;
-}
-.wide-btn {
-  width: 100%;
-  margin-top: 8px;
-}
 .status {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--income);
   margin: 8px 0 0;
 }
 </style>
+

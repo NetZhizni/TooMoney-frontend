@@ -150,7 +150,7 @@ const yearGrid = computed(() => {
   border: none;
   background: var(--surface-2);
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   padding: 8px;
   border-radius: var(--radius-sm);
@@ -194,13 +194,13 @@ const yearGrid = computed(() => {
   padding: 8px 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-primary);
 }
 
 .month-cell.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 /* A small dot marking today's actual month/year — independent of which cell
@@ -219,7 +219,7 @@ const yearGrid = computed(() => {
 }
 
 .month-cell.active.current::after {
-  background: #fff;
+  background: var(--on-accent);
 }
 
 .date-pick-row {
@@ -233,13 +233,13 @@ const yearGrid = computed(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-primary);
 }
 
 .today-hint {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   text-align: center;
 }

@@ -63,7 +63,7 @@ function confirm() {
     />
     <ColorPicker v-else :model-value="localColor" @update:model-value="(v) => (localColor = v)" />
 
-    <button type="button" class="btn btn-primary confirm-btn" :disabled="!changed" @click="confirm">{{ t('common.choose') }}</button>
+    <button type="button" class="btn btn-primary btn-block confirm-btn" :disabled="!changed" @click="confirm">{{ t('common.choose') }}</button>
   </Modal>
 </template>
 
@@ -88,21 +88,21 @@ function confirm() {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  padding: 10px 18px;
+  padding: 10px 16px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   cursor: pointer;
   @include transition();
 }
 
 .tab-btn.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .confirm-btn {
-  width: 100%;
   margin-top: 16px;
 }
 </style>
+

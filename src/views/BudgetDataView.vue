@@ -382,18 +382,18 @@ async function quickApply(amount: number) {
 </script>
 
 <template>
-  <div class="plan-summary">
-    <div class="plan-item">
-      <span class="plan-label">{{ t('categories.income') }}</span>
-      <span class="plan-value" style="color: var(--income)">{{ formatMoney(incomePlannedTotal, settings.baseCurrency) }}</span>
+  <div class="metric-row plan-summary">
+    <div class="metric">
+      <span class="metric-label">{{ t('categories.income') }}</span>
+      <span class="metric-value good">{{ formatMoney(incomePlannedTotal, settings.baseCurrency) }}</span>
     </div>
-    <div class="plan-item">
-      <span class="plan-label">{{ t('categories.expense') }}</span>
-      <span class="plan-value" style="color: var(--expense)">{{ formatMoney(expensePlannedTotal, settings.baseCurrency) }}</span>
+    <div class="metric">
+      <span class="metric-label">{{ t('categories.expense') }}</span>
+      <span class="metric-value bad">{{ formatMoney(expensePlannedTotal, settings.baseCurrency) }}</span>
     </div>
-    <div class="plan-item">
-      <span class="plan-label">{{ t('budget.planBalance') }}</span>
-      <span class="plan-value" :class="{ bad: projectedBalance < 0 }">{{ formatMoney(projectedBalance, settings.baseCurrency) }}</span>
+    <div class="metric">
+      <span class="metric-label">{{ t('budget.planBalance') }}</span>
+      <span class="metric-value" :class="projectedBalance < 0 ? 'bad' : 'good'">{{ formatMoney(projectedBalance, settings.baseCurrency) }}</span>
     </div>
   </div>
 
@@ -411,7 +411,7 @@ async function quickApply(amount: number) {
 
     <div class="section-header" :class="activeSection.kind">
       <div class="section-header-main">
-        <span class="section-title">{{ t(activeSection.kind === 'expense' ? 'categories.expense' : 'categories.income') }}</span>
+        <span class="section-header-title">{{ t(activeSection.kind === 'expense' ? 'categories.expense' : 'categories.income') }}</span>
         <span class="section-subtitle">
           {{ t(activeSection.kind === 'expense' ? 'budget.spentLine' : 'budget.receivedLine', { amount: formatMoney(activeSection.actualTotal, settings.baseCurrency) }) }}
         </span>
@@ -433,22 +433,22 @@ async function quickApply(amount: number) {
         @click="!readOnly && editMonthKey && openEntry(c)"
       >
         <CategoryBudgetIcon :icon="c.icon" :color="c.color" :pct="pctFor(c.id)" :size="44" />
-        <div class="row-main">
-          <span class="row-name">{{ c.name }}</span>
-          <span class="row-spent">{{ formatMoney(rolledTotals[c.id] ?? 0, settings.baseCurrency) }}</span>
-          <span v-if="isAll && membersFor(c.id).length" class="row-members">
+        <div class="row-text">
+          <span class="row-title">{{ c.name }}</span>
+          <span class="row-sub">{{ formatMoney(rolledTotals[c.id] ?? 0, settings.baseCurrency) }}</span>
+          <span v-if="isAll && membersFor(c.id).length" class="row-sub">
             {{ membersFor(c.id).map((m) => `${m.name}: ${formatMoney(m.amount, settings.baseCurrency)}`).join(' · ') }}
           </span>
         </div>
-        <div class="row-aside">
+        <div class="row-amount-col">
           <template v-if="displayBudgetAmount(c.id) > 0">
-            <span class="row-remaining" :class="{ bad: isBad(c) }">
+            <span class="row-amount" :class="isBad(c) ? 'bad' : 'good'">
               {{ formatMoney(remainingOf(c.id), settings.baseCurrency) }}
             </span>
             <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(displayBudgetAmount(c.id), settings.baseCurrency) }) }}</span>
           </template>
           <template v-else>
-            <span class="row-remaining row-remaining--empty">—</span>
+            <span class="row-amount muted">—</span>
             <span class="row-caption">{{ !readOnly && editMonthKey ? t('budget.setAmount') : '—' }}</span>
           </template>
         </div>
@@ -482,39 +482,17 @@ async function quickApply(amount: number) {
 </template>
 
 <style lang="scss" scoped>
+/* .metric*, .row-text / .row-title / .row-sub / .row-amount*, .empty and the
+   quick-pick tiles (.quick-*) are global — see DESIGN.md. */
 .plan-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
   margin-bottom: 16px;
 }
 
-.plan-item {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 10px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  box-shadow: var(--shadow-sm);
-  text-align: center;
-}
-
-.plan-label {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.plan-value {
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.good {
   color: var(--income);
-  @include lineClamp(1);
 }
 
-.plan-value.bad {
+.bad {
   color: var(--expense);
 }
 
@@ -530,9 +508,9 @@ async function quickApply(amount: number) {
   gap: 8px;
   width: 100%;
   border: none;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: var(--accent-soft);
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   border-radius: var(--radius-md);
   padding: 10px 14px;
@@ -548,7 +526,7 @@ async function quickApply(amount: number) {
 
 .copy-result {
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   margin: 0 0 14px;
 }
@@ -560,7 +538,7 @@ async function quickApply(amount: number) {
   gap: 12px;
   border-radius: var(--radius-md);
   padding: 14px 16px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .section-header.expense {
@@ -578,13 +556,13 @@ async function quickApply(amount: number) {
   min-width: 0;
 }
 
-.section-title {
-  font-size: 16px;
+.section-header-title {
+  font-size: var(--fs-headline);
   font-weight: 700;
 }
 
 .section-subtitle {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-secondary);
 }
 
@@ -597,9 +575,8 @@ async function quickApply(amount: number) {
 }
 
 .section-remaining {
-  font-size: 19px;
+  font-size: var(--fs-title);
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
   color: var(--income);
 }
 
@@ -608,7 +585,7 @@ async function quickApply(amount: number) {
 }
 
 .section-caption {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -618,130 +595,37 @@ async function quickApply(amount: number) {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
 }
 
+/* Same card row as the operations/accounts lists. */
 .budget-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 6px;
-  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   @include transition();
+}
 
-  @include hover() {
-    background: var(--surface-2);
-  }
+.budget-row:active {
+  transform: scale(var(--press-scale));
 }
 
 .budget-row--static {
   cursor: default;
-
-  @include hover() {
-    background: none;
-  }
 }
 
-.row-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.row-name {
-  font-size: 14px;
-  font-weight: 600;
-  @include lineClamp(1);
-}
-
-.row-spent {
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-.row-members {
-  font-size: 11px;
-  color: var(--text-muted);
-  @include lineClamp(1);
-}
-
-.row-aside {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.row-remaining {
-  font-size: 15px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--income);
-}
-
-.row-remaining.bad {
-  color: var(--expense);
-}
-
-.row-remaining--empty {
-  color: var(--text-muted);
+.budget-row--static:active {
+  transform: none;
 }
 
 .row-caption {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
-}
-
-.empty {
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 14px;
-  margin: 12px 0 20px;
-}
-
-// Quick-pick row injected into AmountEntryModal.vue's default slot (forwarded
-// into AmountKeypad.vue's own slot) — same visual recipe as
-// OperationDateModal.vue's "Сьогодні"/"Вчора" quick-date buttons.
-.quick-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.quick-btn {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  padding: 10px 6px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  @include transition();
-}
-
-.quick-btn:active {
-  transform: scale(0.96);
-}
-
-.quick-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  text-align: center;
-  @include lineClamp(1);
-}
-
-.quick-sub {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--accent);
 }
 </style>
+

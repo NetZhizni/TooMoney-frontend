@@ -219,20 +219,9 @@ function openResyncConfirm() {
   flex-shrink: 0;
 }
 
+/* .icon-btn is global (styles/_buttons.scss); anchored for the status dot. */
 .icon-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  border-radius: 50%;
   position: relative;
-  @include transition();
 }
 
 .icon-btn:active {
@@ -245,11 +234,11 @@ function openResyncConfirm() {
   right: 2px;
   min-width: 15px;
   height: 15px;
-  padding: 0 3px;
-  border-radius: 999px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
   background: var(--expense);
-  color: #fff;
-  font-size: 9.5px;
+  color: var(--on-accent);
+  font-size: var(--fs-micro);
   font-weight: 700;
   line-height: 1;
   display: flex;
@@ -283,7 +272,7 @@ function openResyncConfirm() {
 .line {
   margin: 8px 0 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
 }
 
 .line.pending {
@@ -301,14 +290,8 @@ function openResyncConfirm() {
 }
 
 .field label {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 4px 0 0;
 }
 
 .resync-btn {
@@ -317,7 +300,7 @@ function openResyncConfirm() {
 }
 
 .status {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--income);
   margin: 8px 0 0;
 }
@@ -337,7 +320,7 @@ function openResyncConfirm() {
   border: none;
   background: none;
   padding: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   cursor: pointer;
   text-decoration: underline;
@@ -371,14 +354,14 @@ function openResyncConfirm() {
 }
 
 .issue-title {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
 .issue-reason {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--expense);
 }
 
@@ -390,6 +373,6 @@ function openResyncConfirm() {
 
 .issue-actions .btn {
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
 }
 </style>

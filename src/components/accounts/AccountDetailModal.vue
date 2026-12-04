@@ -105,24 +105,24 @@ const periodDelta = computed(() => {
 <template>
   <Modal :open="open" :title="t('accounts.detail.title')" @close="emit('close')">
     <template v-if="account">
-      <div class="head">
+      <div class="detail-head">
         <IconCircle :icon="account.icon" :color="account.color" :size="64" square />
-        <div class="head-text">
-          <span class="name">{{ account.name }}</span>
-          <span class="meta">{{ typeLabel }}</span>
-          <span class="amount" :class="{ negative: currentBalance < 0 }">
+        <div class="detail-head-text">
+          <span class="detail-name">{{ account.name }}</span>
+          <span class="detail-meta">{{ typeLabel }}</span>
+          <span class="detail-amount" :class="{ negative: currentBalance < 0 }">
             {{ formatMoney(currentBalance, account.currency, { currencyDisplay: account.currencyDisplay }) }}
           </span>
         </div>
       </div>
 
-      <div class="quick-actions">
+      <div class="btn-row detail-actions">
         <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', account)">{{ t('accounts.detail.addOperation') }}</button>
         <button class="btn btn-secondary" @click="emit('viewOperations', account)">{{ t('accounts.detail.operations') }}</button>
       </div>
-      <button v-if="!readonly" class="btn btn-secondary edit-btn" @click="emit('edit', account)">{{ t('accounts.detail.editAccount') }}</button>
+      <button v-if="!readonly" class="btn btn-secondary btn-block edit-btn" @click="emit('edit', account)">{{ t('accounts.detail.editAccount') }}</button>
 
-      <div v-if="goal" class="goal-section">
+      <div v-if="goal" class="sheet-section">
         <h3 class="section-title">{{ t('accounts.detail.goalTitle') }}</h3>
         <div class="goal-head">
           <span class="goal-amounts">{{ t('accounts.goal.progress', { saved: money(Math.max(0, currentBalance)), target: money(goal.target) }) }}</span>
@@ -146,7 +146,7 @@ const periodDelta = computed(() => {
         </template>
       </div>
 
-      <div v-if="credit" class="goal-section">
+      <div v-if="credit" class="sheet-section">
         <h3 class="section-title">{{ t('accounts.credit.title') }}</h3>
         <div class="goal-head">
           <span class="goal-amounts">{{ t('accounts.credit.used', { used: money(credit.used), limit: money(credit.limit) }) }}</span>
@@ -159,7 +159,7 @@ const periodDelta = computed(() => {
         <p v-else class="goal-line">{{ t('accounts.credit.available', { amount: money(credit.available) }) }}</p>
       </div>
 
-      <div class="history-section">
+      <div class="sheet-section">
         <h3 class="section-title">{{ t('accounts.detail.historyTitle') }}</h3>
 
         <div class="chart-card">
@@ -181,50 +181,13 @@ const periodDelta = computed(() => {
 </template>
 
 <style scoped>
-.head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.head-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.name {
-  font-size: 17px;
-  font-weight: 700;
-}
-.meta {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.amount {
-  font-size: 16px;
-  font-weight: 700;
-  margin-top: 2px;
-}
-.amount.negative {
+.detail-amount.negative {
   color: var(--expense);
 }
 .edit-btn {
-  width: 100%;
   margin-top: 8px;
 }
-.quick-actions {
-  display: flex;
-  gap: 10px;
-}
-.quick-actions .btn {
-  flex: 1;
-}
 
-.goal-section {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
 .goal-head {
   display: flex;
   justify-content: space-between;
@@ -233,26 +196,26 @@ const periodDelta = computed(() => {
   margin-bottom: 6px;
 }
 .goal-amounts {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
 }
 .goal-pct {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 700;
   color: var(--text-secondary);
 }
 .goal-track {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   overflow: hidden;
 }
 .goal-fill {
   height: 100%;
-  border-radius: 4px;
+  border-radius: var(--radius-pill);
 }
 .goal-line {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-secondary);
   margin: 8px 0 0;
 }
@@ -267,17 +230,7 @@ const periodDelta = computed(() => {
   color: var(--text-muted);
 }
 
-.history-section {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
 
-.section-title {
-  font-size: 14px;
-  margin: 0 0 12px;
-  color: var(--text-primary);
-}
 
 .chart-card {
   background: var(--surface-2);
@@ -288,7 +241,7 @@ const periodDelta = computed(() => {
 
 .delta {
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
   font-weight: 600;
   margin: 10px 0 0;

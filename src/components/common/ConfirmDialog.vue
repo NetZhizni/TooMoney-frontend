@@ -23,7 +23,7 @@ const emit = defineEmits<{ confirm: []; secondary: []; close: [] }>()
 <template>
   <Modal :open="open" :title="title" top @close="emit('close')">
     <p class="message">{{ message }}</p>
-    <div :class="['actions', { stacked: secondaryLabel }]">
+    <div :class="['btn-row', 'actions', { stacked: secondaryLabel }]">
       <button class="btn btn-ghost" @click="emit('close')">{{ t('common.cancel') }}</button>
       <button v-if="secondaryLabel" class="btn btn-secondary" @click="emit('secondary')">{{ secondaryLabel }}</button>
       <button v-if="!hideConfirm" :class="['btn', danger ? 'btn-danger' : 'btn-primary']" @click="emit('confirm')">
@@ -36,16 +36,16 @@ const emit = defineEmits<{ confirm: []; secondary: []; close: [] }>()
 <style scoped>
 .message {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.5;
   margin: 0 0 20px;
 }
+/* Global .btn-row: labels never wrap inside a pill. When Cancel and a long
+   confirm label ("Очистити й підключити") don't fit on one line, the row
+   wraps — `wrap-reverse` puts the main action on top and Cancel underneath,
+   the same order as the stacked three-button variant below. */
 .actions {
-  display: flex;
-  gap: 10px;
-}
-.actions .btn {
-  flex: 1;
+  flex-wrap: wrap-reverse;
 }
 /* Three buttons don't fit side by side on a phone — stack them, the main
    action on top and Cancel at the bottom (the reverse of the DOM order). */

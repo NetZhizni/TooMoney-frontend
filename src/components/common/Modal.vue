@@ -186,7 +186,7 @@ const sheetStyle = computed(() => {
 .backdrop {
   position: fixed;
   inset: 0;
-  background: #00000000;
+  background: transparent;
   // Safari < 18 only recognizes the prefixed property, so it's the
   // fallback here; unprefixed is added below via @supports rather than
   // as a second declaration in this same rule. Vite's CSS minifier
@@ -317,19 +317,17 @@ const sheetStyle = computed(() => {
 }
 
 .sheet-header h2 {
-  font-size: 17px;
+  font-size: var(--fs-headline);
   margin: 0;
 }
 
+/* Global .icon-btn, in its small filled variant for the sheet's close button. */
 .icon-btn {
-  border: none;
-  background: var(--surface-2);
-  color: var(--text-secondary);
   width: 32px;
   height: 32px;
-  border-radius: 50%;
-  cursor: pointer;
-  font-size: 14px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-body);
   line-height: 1;
 }
 </style>

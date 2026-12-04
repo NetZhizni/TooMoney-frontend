@@ -171,7 +171,7 @@ async function handleSignOut() {
         </template>
 
         <template v-if="!showServerChangeField">
-          <div class="server-actions">
+          <div class="btn-row server-actions">
             <button class="btn btn-secondary" @click="openServerChange">
               {{ t('server.settings.changeButton') }}
             </button>
@@ -194,7 +194,7 @@ async function handleSignOut() {
             :disabled="switchingServer"
             class="server-url-input"
           />
-          <div class="server-actions">
+          <div class="btn-row server-actions">
             <button class="btn btn-primary" :disabled="switchingServer || !newServerUrl.trim()" @click="confirmChangeServer">
               {{ switchingServer ? t('server.switching') : t('server.settings.changeButton') }}
             </button>
@@ -301,18 +301,6 @@ async function handleSignOut() {
   border-top: none;
 }
 
-.section-title {
-  font-size: 14px;
-  margin: 0 0 12px;
-  color: var(--text-primary);
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 2px 0 0;
-}
-
 .profile-field {
   background: var(--surface-2);
   border-radius: var(--radius-sm);
@@ -337,7 +325,7 @@ async function handleSignOut() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -351,11 +339,11 @@ async function handleSignOut() {
 
 .profile-name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 .profile-email {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -379,7 +367,7 @@ async function handleSignOut() {
 }
 
 .server-url {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   color: var(--text-primary);
   margin: 2px 0 0;
@@ -387,19 +375,12 @@ async function handleSignOut() {
 }
 
 .server-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
   margin-top: 8px;
-}
-.server-actions .btn {
-  flex: 1;
-  min-width: 140px;
 }
 
 .server-field-label {
   display: block;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-secondary);
   margin-top: 10px;
@@ -413,7 +394,7 @@ async function handleSignOut() {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 .server-url-input:disabled {
@@ -421,7 +402,7 @@ async function handleSignOut() {
 }
 
 .status {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--income);
   margin-top: 8px;
 }

@@ -1,0 +1,423 @@
+// Content primitives: titles, cards, list rows, option rows, empty states,
+// badges and quick-action tiles. One definition each — components only add
+// layout (margins, grid placement) on top.
+@use 'mixins' as *;
+
+/* ---------- Titles ---------- */
+// Title of a standalone page (Tags, Recurring, Data, …), under the top header.
+.page-title {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  margin: 8px 0 4px;
+}
+
+// One-paragraph explanation right under a page title or at the top of a sheet.
+.page-intro {
+  font-size: var(--fs-footnote);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin: 0 0 8px;
+}
+
+// Heading of a block inside a page or sheet ("Balance history", "Expenses").
+.section-title {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 12px;
+}
+
+// Uppercase eyebrow above a group of options ("Selected", "All currencies").
+.group-label {
+  font-size: var(--fs-caption-sm);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin: 12px 4px 4px;
+}
+
+/* ---------- Card: a surface block on the page background ----------
+   Every block that sits directly on --page-bg (card, list row, tile) uses this
+   same fill + radius + --shadow-sm, so cards on different screens match. */
+.card {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+}
+
+.card-title {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 4px;
+}
+
+// Settings-style card: title, one or more .hint lines, then full-width actions.
+.card > .btn-block,
+.card > .btn-stack {
+  margin-top: 12px;
+}
+
+/* ---------- Metric tiles: a row of small centered "label + number" cards ----------
+   (Overview averages, Budget plan totals). */
+.metric-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 8px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+
+.metric-label {
+  font-size: var(--fs-caption-sm);
+  color: var(--text-muted);
+}
+
+.metric-value {
+  max-width: 100%;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  @include lineClamp(1);
+}
+
+/* ---------- List row content (operations, search results, receipts, recurring) ----------
+   The row container stays local (its fill depends on what it sits on: --surface
+   on the page, --surface-2 inside a sheet or card); everything inside is shared. */
+.row-icon-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.row-title {
+  font-size: var(--fs-callout);
+  font-weight: 600;
+  @include lineClamp(1);
+}
+
+// Sub-line and note wrap instead of truncating: they carry information the
+// title doesn't (transfer route, next due date, the receipt line's text).
+.row-sub {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  @include largeWords();
+}
+
+.row-note {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  font-style: italic;
+  @include largeWords();
+}
+
+.row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+// Tag pill inside a row; background is the tag's own color (inline style).
+.row-tag-chip {
+  color: var(--on-accent);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  line-height: 1;
+  border-radius: var(--radius-pill);
+  padding: 4px 8px;
+  @include lineClamp(1);
+}
+
+.row-amount-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.row-amount {
+  font-size: var(--fs-callout);
+  font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.row-amount-secondary {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+// Rows nested inside a card (receipt lines, recurring templates) step one type
+// size down from a top-level row, and their badges ring the inset fill.
+.compact-rows {
+  --badge-ring: var(--surface-2);
+}
+.compact-rows .row-title,
+.compact-rows .row-amount {
+  font-size: var(--fs-body);
+}
+
+// Money colors for a row's amount (class set from the operation's type).
+.row-amount.expense {
+  color: var(--expense);
+}
+.row-amount.income {
+  color: var(--income);
+}
+.row-amount.transfer {
+  color: var(--transfer);
+}
+
+/* ---------- Badges pinned to a row/card icon ---------- */
+// Family member's avatar, bottom-left of the icon (shown in "all members" view).
+.owner-badge {
+  position: absolute;
+  bottom: -2px;
+  left: -2px;
+}
+
+// "Not synced yet" clock, bottom-right of the icon. The ring matches the row's
+// own fill — rows on --surface-2 override `--badge-ring`.
+.pending-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  border: 2px solid var(--badge-ring, var(--surface));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-accent);
+}
+
+/* ---------- Option row: one choice in a picker list (currency, language, …) ---------- */
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: none;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+  cursor: pointer;
+
+  @include hover() {
+    background: var(--surface-2);
+  }
+}
+
+.option-row.selected {
+  background: var(--accent-soft);
+}
+
+.option-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-primary);
+  @include lineClamp(1);
+}
+
+.option-sub {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+/* ---------- Detail sheet (account / category): header, actions, sections ---------- */
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.detail-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.detail-name {
+  font-size: var(--fs-headline);
+  font-weight: 700;
+}
+
+.detail-meta {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.detail-amount {
+  font-size: var(--fs-headline);
+  font-weight: 700;
+}
+
+// A titled block further down a sheet, separated by a hairline.
+.sheet-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Quick-action tiles (a row of shortcuts inside a sheet) ---------- */
+.quick-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.quick-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 10px 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.quick-title {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+  @include lineClamp(1);
+}
+
+.quick-sub {
+  font-size: var(--fs-footnote);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ---------- Empty states ---------- */
+// Inline: "nothing here" inside a list, picker or chart.
+.empty {
+  margin: 0;
+  padding: 12px 4px;
+  text-align: center;
+  font-size: var(--fs-footnote);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+// Page-level: a whole screen with no data yet — message plus optional actions.
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 40px;
+}
+
+.empty-state .empty {
+  padding: 0;
+  font-size: var(--fs-body);
+}
+
+/* ---------- "Archived (n)" disclosure under a list ---------- */
+.archived-section {
+  margin-top: 24px;
+}
+
+.archived-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 4px;
+}
+
+/* ---------- Destructive actions at the bottom of an edit form ---------- */
+.danger-zone {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Toast: a floating one-line notice with actions ----------
+   Centered horizontally; each toast only decides its vertical anchor (top or
+   bottom) and its enter/leave direction. */
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(440px, calc(100vw - 24px));
+  padding: 12px 14px;
+  background: var(--surface);
+  color: var(--text-primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.toast-text {
+  flex: 1;
+  font-size: var(--fs-body);
+}
+
+.toast-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---------- Misc ---------- */
+.muted {
+  color: var(--text-muted);
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--surface-2);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}

@@ -662,28 +662,17 @@ function requestDeleteItem(tx: Transaction) {
 
 .state-block p {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: var(--fs-body);
   margin: 0;
 }
 
+/* Global .spinner, larger here as the only content of the loading state. */
 .spinner {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  border: 3px solid var(--surface-2);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .hint {
-  font-size: 11.5px;
-  color: var(--text-muted);
   margin: 4px 2px 10px;
 }
 
@@ -705,13 +694,13 @@ function requestDeleteItem(tx: Transaction) {
 }
 
 .items-label {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .items-total {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 700;
   color: var(--income);
 }
@@ -730,7 +719,7 @@ function requestDeleteItem(tx: Transaction) {
   border-radius: var(--radius-md);
   background: none;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 700;
   cursor: pointer;
   padding: 12px;
@@ -743,7 +732,7 @@ function requestDeleteItem(tx: Transaction) {
 }
 
 .empty-items {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   text-align: center;
   padding: 10px 4px;
@@ -764,7 +753,7 @@ function requestDeleteItem(tx: Transaction) {
   width: 100%;
   background: var(--surface-2);
   border: none;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
   cursor: pointer;
   text-align: left;
@@ -778,24 +767,24 @@ function requestDeleteItem(tx: Transaction) {
 }
 
 .item-title {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
   @include lineClamp(1);
 }
 
 .item-note {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   font-style: italic;
 }
 
 .item-warning {
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   color: var(--expense);
 }
 
 .item-amount {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 700;
   flex-shrink: 0;
 }

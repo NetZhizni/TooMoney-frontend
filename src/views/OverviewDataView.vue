@@ -370,29 +370,29 @@ function openTagOperations(tagId: string) {
         />
       </div>
 
-      <div class="avg-row">
-        <div class="avg-tile">
-          <span class="avg-label">{{ t('overview.dayAvg') }}</span>
-          <span class="avg-value">{{ formatMoney(dailyAvg, displayCurrency.code) }}</span>
+      <div class="metric-row">
+        <div class="metric">
+          <span class="metric-label">{{ t('overview.dayAvg') }}</span>
+          <span class="metric-value">{{ formatMoney(dailyAvg, displayCurrency.code) }}</span>
         </div>
-        <div class="avg-tile">
-          <span class="avg-label">{{ t('overview.weekAvg') }}</span>
-          <span class="avg-value">{{ formatMoney(weeklyAvg, displayCurrency.code) }}</span>
+        <div class="metric">
+          <span class="metric-label">{{ t('overview.weekAvg') }}</span>
+          <span class="metric-value">{{ formatMoney(weeklyAvg, displayCurrency.code) }}</span>
         </div>
-        <div class="avg-tile">
-          <span class="avg-label">{{ periodTotalLabel }}</span>
-          <span class="avg-value">{{ formatMoney(activeTotal, displayCurrency.code) }}</span>
+        <div class="metric">
+          <span class="metric-label">{{ periodTotalLabel }}</span>
+          <span class="metric-value">{{ formatMoney(activeTotal, displayCurrency.code) }}</span>
         </div>
       </div>
 
-      <div class="avg-row">
-        <div class="avg-tile">
-          <span class="avg-label">{{ t('overview.transactionCount') }}</span>
-          <span class="avg-value">{{ transactionCount }}</span>
+      <div class="metric-row">
+        <div class="metric">
+          <span class="metric-label">{{ t('overview.transactionCount') }}</span>
+          <span class="metric-value">{{ transactionCount }}</span>
         </div>
-        <div class="avg-tile">
-          <span class="avg-label">{{ t(kind === 'income' ? 'overview.avgIncome' : 'overview.avgReceipt') }}</span>
-          <span class="avg-value">{{ formatMoney(avgPerTransaction, displayCurrency.code) }}</span>
+        <div class="metric">
+          <span class="metric-label">{{ t(kind === 'income' ? 'overview.avgIncome' : 'overview.avgReceipt') }}</span>
+          <span class="metric-value">{{ formatMoney(avgPerTransaction, displayCurrency.code) }}</span>
         </div>
       </div>
 
@@ -419,6 +419,7 @@ function openTagOperations(tagId: string) {
 </template>
 
 <style lang="scss" scoped>
+/* .card, .section-title and the .metric tiles are global — see DESIGN.md. */
 .type-toggle {
   max-width: 260px;
   margin: 0 auto;
@@ -436,6 +437,7 @@ function openTagOperations(tagId: string) {
   gap: 10px;
 }
 
+/* Hero totals: tinted with their money color instead of a white card. */
 .stat-tile {
   border-radius: var(--radius-md);
   padding: 14px 16px;
@@ -452,12 +454,12 @@ function openTagOperations(tagId: string) {
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-secondary);
 }
 
 .stat-value {
-  font-size: 18px;
+  font-size: var(--fs-headline);
   font-weight: 700;
 }
 
@@ -481,7 +483,7 @@ function openTagOperations(tagId: string) {
   gap: 12px;
   background: var(--surface);
   border-radius: var(--radius-md);
-  padding: 16px 18px;
+  padding: 16px;
   box-shadow: var(--shadow-sm);
   @include transition();
 }
@@ -494,10 +496,9 @@ function openTagOperations(tagId: string) {
 }
 
 .balance-value {
-  font-size: 22px;
+  font-size: var(--fs-title-lg);
   font-weight: 700;
   color: var(--income);
-  font-variant-numeric: tabular-nums;
 }
 .balance-value.negative {
   color: var(--expense);
@@ -506,8 +507,8 @@ function openTagOperations(tagId: string) {
 .balance-delta {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-muted);
   margin-top: 2px;
@@ -534,7 +535,7 @@ function openTagOperations(tagId: string) {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 700;
   color: var(--text-primary);
   background: conic-gradient(var(--income) calc(var(--pct) * 1%), var(--surface-2) 0);
@@ -556,21 +557,8 @@ function openTagOperations(tagId: string) {
 }
 
 .savings-label {
-  font-size: 10px;
+  font-size: var(--fs-caption-sm);
   color: var(--text-muted);
-}
-
-.card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 16px;
-  box-shadow: var(--shadow-sm);
-}
-
-.section-title {
-  font-size: 14px;
-  margin: 0 0 14px;
-  color: var(--text-primary);
 }
 
 // The category cards stack a donut and its ranked list under one shared
@@ -578,33 +566,7 @@ function openTagOperations(tagId: string) {
 // components, so this spaces their root elements apart the same way `gap`
 // would if they were plain siblings in one flex/grid container.
 .card > .chart-wrap + .rank-list {
-  margin-top: 18px;
-}
-
-.avg-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.avg-tile {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  box-shadow: var(--shadow-sm);
-  text-align: center;
-}
-
-.avg-label {
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-.avg-value {
-  font-size: 13px;
-  font-weight: 700;
+  margin-top: 16px;
 }
 </style>
+

@@ -161,12 +161,12 @@ function sharePct(uid: string): number {
 
 <template>
   <Modal :open="open" :title="t('layout.userSwitcher.title')" @close="emit('close')">
-    <p class="hint">{{ t('layout.userSwitcher.hint') }}</p>
+    <p class="page-intro">{{ t('layout.userSwitcher.hint') }}</p>
 
     <div class="list">
-      <button class="row" :class="{ active: viewAs.mode === 'all' }" @click="selectAll">
+      <button class="option-row user-row" :class="{ selected: viewAs.mode === 'all' }" @click="selectAll">
         <span class="avatar avatar-fallback all-icon">
-          <MdiIcon name="mdiAccountGroup" :size="20" color="#fff" />
+          <MdiIcon name="mdiAccountGroup" :size="20" />
         </span>
         <span class="row-mid">
           <span class="row-top">
@@ -181,8 +181,8 @@ function sharePct(uid: string): number {
 
       <button
         v-if="authStore.profile"
-        class="row"
-        :class="{ active: isSelected(authStore.profile.uid) }"
+        class="option-row user-row"
+        :class="{ selected: isSelected(authStore.profile.uid) }"
         @click="select(authStore.profile)"
       >
         <img v-if="authStore.profile.photoURL" :src="authStore.profile.photoURL" class="avatar" alt="" />
@@ -207,7 +207,7 @@ function sharePct(uid: string): number {
         <MdiIcon v-if="isSelected(authStore.profile.uid)" name="mdiCheck" :size="18" color="var(--accent)" />
       </button>
 
-      <button v-for="p in others" :key="p.uid" class="row" :class="{ active: isSelected(p.uid) }" @click="select(p)">
+      <button v-for="p in others" :key="p.uid" class="option-row user-row" :class="{ selected: isSelected(p.uid) }" @click="select(p)">
         <img v-if="p.photoURL" :src="p.photoURL" class="avatar" alt="" />
         <span v-else class="avatar avatar-fallback" :style="{ background: p.color }">
           {{ p.displayName.slice(0, 1) }}
@@ -232,10 +232,9 @@ function sharePct(uid: string): number {
 </template>
 
 <style lang="scss" scoped>
-.hint {
-  font-size: 12.5px;
-  color: var(--text-muted);
-  margin: 0 0 14px;
+/* .page-intro, .option-row (+ .selected) and .empty are global — see DESIGN.md. */
+.page-intro {
+  margin-bottom: 12px;
 }
 
 .list {
@@ -244,30 +243,13 @@ function sharePct(uid: string): number {
   gap: 4px;
 }
 
-.row {
-  display: flex;
-  align-items: center;
+.user-row {
   gap: 12px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 10px 8px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-}
-
-.row:active {
-  background: var(--surface-2);
-}
-
-.row.active {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .avatar {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
@@ -277,9 +259,9 @@ function sharePct(uid: string): number {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--fs-body);
   text-transform: uppercase;
 }
 
@@ -304,26 +286,25 @@ function sharePct(uid: string): number {
 .name {
   min-width: 0;
   flex: 1;
-  font-size: 14.5px;
+  font-size: var(--fs-callout);
   font-weight: 600;
   @include lineClamp(1);
 }
 
 .you-tag {
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   font-weight: 600;
   color: var(--text-muted);
   background: var(--surface-2);
   border-radius: var(--radius-pill);
-  padding: 3px 8px;
+  padding: 2px 8px;
   flex-shrink: 0;
 }
 
 .amount {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 700;
   flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
   @include transition();
 }
 
@@ -348,10 +329,5 @@ function sharePct(uid: string): number {
   border-radius: var(--radius-pill);
   @include transition();
 }
-
-.empty {
-  color: var(--text-muted);
-  font-size: 13px;
-  padding: 8px;
-}
 </style>
+

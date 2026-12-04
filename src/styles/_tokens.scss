@@ -1,0 +1,99 @@
+// Design tokens — the single source of every color, type size, radius and shadow
+// used by the app. Documented (with roles and usage rules) in DESIGN.md at the
+// repo root; change a value here and every screen follows.
+//
+// Components must reference these custom properties instead of raw values:
+// `src/styles/__tests__/designTokens.test.ts` fails the build on a raw px
+// font-size, an off-grid spacing value or a hard-coded hex color in a
+// component's <style> block.
+
+@mixin dark-palette {
+  color-scheme: dark;
+
+  --page-bg: #0d0d0d;
+  --surface: #1a1a19;
+  --surface-2: #232322;
+  --border: rgba(255, 255, 255, 0.1);
+
+  --text-primary: #ffffff;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+
+  --accent: #3987e5;
+  --expense: #e66767;
+  --income: #199e70;
+  --transfer: #9085e9;
+
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+:root {
+  color-scheme: light;
+
+  // ---------- Surfaces (back to front) ----------
+  --page-bg: #f0f0f2; // app canvas behind everything
+  --surface: #ffffff; // cards, rows, sheets
+  --surface-2: #f5f5f4; // inset fills: inputs, secondary buttons, segmented track, chips
+  --border: rgba(11, 11, 11, 0.08); // hairlines and input/chip outlines
+
+  // ---------- Text ----------
+  --text-primary: #16161a;
+  --text-secondary: #6b6b70;
+  --text-muted: #9a9a9e;
+
+  // ---------- Brand & money semantics ----------
+  --accent: #2a78d6; // the only action color: primary buttons, links, selection, focus
+  --expense: #e34948; // money out; also destructive actions
+  --income: #1baf7a; // money in; also positive deltas
+  --transfer: #4a3aa7; // money moved between own accounts
+
+  // Derived tints — always via these, never an ad-hoc color-mix percentage.
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent); // selected row/option, active chip
+  --accent-softer: color-mix(in srgb, var(--accent) 8%, var(--surface)); // informational banner fill
+  --accent-line: color-mix(in srgb, var(--accent) 35%, transparent); // outline of an accent banner/card
+  --on-accent: #ffffff; // text/icons on accent, money or category-colored fills
+
+  // ---------- Elevation ----------
+  --scrim: rgba(0, 0, 0, 0.45); // dimmed backdrop behind sheets and overlays
+  --shadow-sm: 0 1px 2px rgba(16, 16, 20, 0.06), 0 1px 1px rgba(16, 16, 20, 0.04);
+  --shadow-md: 0 8px 24px rgba(16, 16, 20, 0.12);
+
+  // ---------- Shape ----------
+  --radius-xs: 8px; // square icon tiles, small inset elements
+  --radius-sm: 10px; // inputs, tiles, option rows, quick-action tiles
+  --radius-md: 16px; // cards and list rows
+  --radius-lg: 22px; // bottom-sheet top corners, large panels
+  --radius-pill: 999px; // buttons, chips, segmented controls, badges
+
+  // ---------- Typography ----------
+  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --fs-micro: 10px; // dot/badge counters, tag chips inside rows
+  --fs-caption-sm: 11px; // eyebrow labels, weekday headers, tiny meta
+  --fs-caption: 12px; // secondary line under a row title, hints, errors
+  --fs-footnote: 13px; // labels, chips, segmented, empty states, small buttons
+  --fs-body: 14px; // default UI text, option rows, section titles
+  --fs-callout: 15px; // list-row titles & amounts, buttons, inputs
+  --fs-headline: 17px; // sheet titles, detail-header names, big inline numbers
+  --fs-title: 20px; // page titles, keypad keys
+  --fs-title-lg: 22px; // onboarding/auth headings, hero balance
+  --fs-display-sm: 26px; // secondary hero amount
+  --fs-display: 34px; // hero amount (keypad, steppers)
+
+  // ---------- Motion ----------
+  --press-scale: 0.97; // :active shrink for every tappable control
+
+  font-family: var(--font-sans);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include dark-palette;
+  }
+}
+
+:root[data-theme='dark'] {
+  @include dark-palette;
+}

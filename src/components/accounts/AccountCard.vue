@@ -29,27 +29,27 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
 </script>
 
 <template>
-  <div class="card">
+  <div class="card account-card">
     <button class="card-main" @click="$emit('click')">
-      <div class="icon-wrap">
-        <IconCircle :icon="account.icon" :color="account.color" :size="48" square />
+      <div class="row-icon-wrap">
+        <IconCircle :icon="account.icon" :color="account.color" :size="44" square />
         <span v-if="owner" class="owner-badge">
           <OwnerAvatar :profile="owner" :size="18" />
         </span>
         <span v-if="pending" class="pending-badge" :title="t('common.pendingSync')" :aria-label="t('common.pendingSync')">
-          <MdiIcon name="mdiClockOutline" :size="11" color="#fff" />
+          <MdiIcon name="mdiClockOutline" :size="10" />
         </span>
       </div>
-      <div class="info">
-        <span class="name">{{ account.name }}</span>
+      <div class="row-text">
+        <span class="row-title">{{ account.name }}</span>
         <span class="meta">
           {{ typeLabel }}
           <MdiIcon v-if="!account.includeInTotal" name="mdiEyeOffOutline" :size="13" color="var(--text-muted)" />
         </span>
       </div>
       <!-- Same stacked layout as a cross-currency operation's second amount (OperationsDataView.vue's .row-amount-col). -->
-      <span class="amount-col">
-        <span class="balance" :class="{ negative: balance < 0 }">{{ money(balance) }}</span>
+      <span class="row-amount-col">
+        <span class="row-amount" :class="{ negative: balance < 0 }">{{ money(balance) }}</span>
         <span v-if="credit" class="credit" :class="{ over: credit.overLimit > 0 }">
           {{ credit.overLimit > 0 ? t('accounts.credit.overLimit', { amount: money(credit.overLimit) }) : t('accounts.credit.available', { amount: money(credit.available) }) }}
         </span>
@@ -66,77 +66,43 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
 </template>
 
 <style lang="scss" scoped>
-.card {
+/* Same anatomy as an operations-list row: .card surface, 44px icon, global
+   row text/amount classes and badges (styles/_content.scss). */
+.account-card {
   display: flex;
   align-items: stretch;
-  gap: 6px;
   width: 100%;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-}
-
-.icon-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.pending-badge {
-  position: absolute;
-  bottom: -2px;
-  right: -2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  border: 2px solid var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.owner-badge {
-  position: absolute;
-  bottom: -2px;
-  left: -2px;
+  padding: 0;
 }
 
 .card-main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 12px;
   flex: 1;
   min-width: 0;
   background: none;
   border: none;
-  padding: 14px 16px;
+  padding: 10px 12px;
   cursor: pointer;
   text-align: left;
-}
-
-.info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.name {
-  font-size: 15px;
-  font-weight: 600;
-  @include lineClamp(1);
+  color: inherit;
 }
 
 .meta {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
+.row-amount.negative {
+  color: var(--expense);
+}
+
+/* Wraps onto its own line under the icon, name and amount (flex-basis: 100%). */
 .goal {
   flex-basis: 100%;
   display: flex;
@@ -146,8 +112,8 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
 
 .goal-track {
   flex: 1;
-  height: 5px;
-  border-radius: 3px;
+  height: 6px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -155,27 +121,14 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
 .goal-fill {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius-pill);
 }
 
 .goal-pct {
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
   font-weight: 600;
   color: var(--text-muted);
   flex-shrink: 0;
-}
-
-.amount-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  flex-shrink: 0;
-}
-
-.balance {
-  font-size: 15px;
-  font-weight: 700;
 }
 
 /* Wraps between words instead of staying on one line: an over-limit note
@@ -184,7 +137,7 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
    breaks — formatMoney joins it with no-break spaces. */
 .credit {
   max-width: 13em;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   text-align: right;
   color: var(--text-secondary);
@@ -195,8 +148,5 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
   color: var(--expense);
   opacity: 1;
 }
-
-.balance.negative {
-  color: var(--expense);
-}
 </style>
+

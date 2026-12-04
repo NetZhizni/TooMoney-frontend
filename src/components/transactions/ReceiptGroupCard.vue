@@ -68,16 +68,16 @@ const itemCountLabel = computed(() =>
           <OwnerAvatar :profile="owner" :size="18" />
         </span>
       </div>
-      <div class="receipt-text">
-        <span class="receipt-title">{{ merchant || t('receipts.fallbackTitle') }}</span>
-        <span class="receipt-sub">
+      <div class="row-text">
+        <span class="row-title">{{ merchant || t('receipts.fallbackTitle') }}</span>
+        <span class="row-sub">
           {{ items.length }} {{ itemCountLabel }}<template v-if="accountName"> · {{ accountName }}</template>
         </span>
       </div>
-      <span class="receipt-amount" :class="{ negative: total < 0 }">{{ formatNet(total) }}</span>
+      <span class="row-amount expense">{{ formatNet(total) }}</span>
     </button>
 
-    <div class="receipt-items">
+    <div class="receipt-items compact-rows">
       <button
         v-for="tx in items"
         :key="tx.id"
@@ -88,7 +88,7 @@ const itemCountLabel = computed(() =>
         <div class="row-icon-wrap">
           <IconCircle :icon="rowMeta(tx).icon" :color="rowMeta(tx).color" :square="rowMeta(tx).square" :size="36" />
           <span v-if="isPending(tx.id)" class="pending-badge" :title="t('common.pendingSync')" :aria-label="t('common.pendingSync')">
-            <MdiIcon name="mdiClockOutline" :size="10" color="#fff" />
+            <MdiIcon name="mdiClockOutline" :size="10" />
           </span>
         </div>
         <div class="row-text">
@@ -122,10 +122,13 @@ const itemCountLabel = computed(() =>
 .receipt-card {
   background: var(--surface);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   margin-bottom: 6px;
   overflow: hidden;
 }
 
+/* Header = a regular operations-list row (row content is global,
+   styles/_content.scss); the receipt total is always money out. */
 .receipt-header {
   display: flex;
   align-items: center;
@@ -136,36 +139,7 @@ const itemCountLabel = computed(() =>
   padding: 10px 12px;
   cursor: pointer;
   text-align: left;
-}
-
-.receipt-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.receipt-title {
-  font-size: 14.5px;
-  font-weight: 600;
-  @include lineClamp(1);
-}
-
-.receipt-sub {
-  font-size: 12px;
-  color: var(--text-muted);
-  @include lineClamp(1);
-}
-
-.receipt-amount {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: var(--expense);
-  flex-shrink: 0;
-}
-
-.receipt-amount.negative {
-  color: var(--expense);
+  color: inherit;
 }
 
 .receipt-items {
@@ -175,6 +149,8 @@ const itemCountLabel = computed(() =>
   padding: 0 8px 8px;
 }
 
+/* Receipt lines are rows nested in a card: one fill step up (--surface-2);
+   the type step down comes from the global .compact-rows. */
 .receipt-item {
   display: flex;
   align-items: center;
@@ -182,103 +158,14 @@ const itemCountLabel = computed(() =>
   width: 100%;
   background: var(--surface-2);
   border: none;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
   cursor: pointer;
   text-align: left;
+  color: inherit;
 }
 
 .receipt-item--static {
   cursor: default;
-}
-
-.row-icon-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.owner-badge {
-  position: absolute;
-  bottom: -2px;
-  left: -2px;
-}
-
-.pending-badge {
-  position: absolute;
-  bottom: -2px;
-  right: -2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  border: 2px solid var(--surface-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.row-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.row-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  @include lineClamp(1);
-}
-
-.row-note {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.row-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 2px;
-}
-
-.row-tag-chip {
-  color: #fff;
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1;
-  border-radius: var(--radius-pill);
-  padding: 2px 7px;
-  @include lineClamp(1);
-}
-
-.row-amount-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  flex-shrink: 0;
-}
-
-.row-amount {
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.row-amount.expense {
-  color: var(--expense);
-}
-.row-amount.income {
-  color: var(--income);
-}
-.row-amount.transfer {
-  color: var(--transfer);
-}
-
-.row-amount-secondary {
-  font-size: 11px;
-  font-weight: 600;
-  opacity: 0.75;
 }
 </style>

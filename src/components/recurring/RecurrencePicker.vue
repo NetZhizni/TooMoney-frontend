@@ -184,14 +184,14 @@ function applyCustom() {
 }
 
 .step-number {
-  font-size: 32px;
+  font-size: var(--fs-display);
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 .step-unit {
-  font-size: 15px;
+  font-size: var(--fs-callout);
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -209,13 +209,13 @@ function applyCustom() {
 }
 
 .custom-label {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .custom-preview {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 

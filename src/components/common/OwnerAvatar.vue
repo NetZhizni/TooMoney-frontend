@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{ profile: Profile; size?: number }>(), {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 700;
   line-height: 1;
   text-transform: uppercase;

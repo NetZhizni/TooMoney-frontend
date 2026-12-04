@@ -110,7 +110,7 @@ const periodLabel = computed(() => {
   border: none;
   border-radius: var(--radius-pill);
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--text-primary);
@@ -145,6 +145,6 @@ const periodLabel = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: var(--fs-caption-sm);
 }
 </style>

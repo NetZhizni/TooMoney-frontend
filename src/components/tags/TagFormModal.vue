@@ -58,7 +58,7 @@ async function submit() {
       <ColorPicker v-model="form.color" />
     </div>
 
-    <button class="btn btn-primary submit" :disabled="!!error" @click="submit">
+    <button class="btn btn-primary btn-block submit" :disabled="!!error" @click="submit">
       {{ isEdit ? t('common.save') : t('tags.form.create') }}
     </button>
 
@@ -82,28 +82,16 @@ async function submit() {
 }
 .section-label {
   display: block;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-secondary);
   margin-bottom: 8px;
 }
-.submit {
-  width: 100%;
-}
 .danger-zone {
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  display: flex;
   flex-direction: column;
   gap: 8px;
 }
 .danger-zone .btn {
   width: 100%;
-}
-.hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 0 2px 4px;
 }
 </style>

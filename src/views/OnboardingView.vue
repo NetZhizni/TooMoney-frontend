@@ -107,131 +107,46 @@ async function handleFamilyRestoreFile(e: Event) {
 </script>
 
 <template>
-  <div class="onboarding-shell">
-    <div class="card">
-      <button v-if="server.mode === 'local'" type="button" class="back-link" :disabled="importing" @click="backToModeSelection">
+  <div class="auth-shell">
+    <div class="auth-card">
+      <button v-if="server.mode === 'local'" type="button" class="auth-back" :disabled="importing" @click="backToModeSelection">
         <MdiIcon name="mdiArrowLeft" :size="16" />
         {{ t('onboarding.backToModeSelection') }}
       </button>
 
       <MdiIcon name="mdiDatabaseImportOutline" :size="48" color="var(--accent)" />
       <h1>{{ t('onboarding.title') }}</h1>
-      <p class="hint">{{ t('onboarding.hint') }}</p>
+      <p class="auth-lead">{{ t('onboarding.hint') }}</p>
 
-      <button type="button" class="btn btn-primary fresh-btn" :disabled="importing" @click="startFresh">
+      <button type="button" class="btn btn-primary btn-block" :disabled="importing" @click="startFresh">
         {{ t('onboarding.freshButton') }}
       </button>
       <p class="hint">{{ t('onboarding.freshHint') }}</p>
 
-      <div class="divider"><span>{{ t('server.setup.orDivider') }}</span></div>
+      <div class="auth-divider"><span>{{ t('server.setup.orDivider') }}</span></div>
 
-      <button type="button" class="btn btn-secondary import-btn" :disabled="importing" @click="triggerImport">
+      <button type="button" class="btn btn-secondary btn-block" :disabled="importing" @click="triggerImport">
         {{ importing ? t('onboarding.importing') : t('onboarding.importButton') }}
       </button>
       <p class="hint">{{ t('onboarding.importHint') }}</p>
       <input ref="fileInput" type="file" accept="application/json" hidden @change="handleFile" />
 
       <template v-if="authStore.isOwner">
-        <div class="divider"><span>{{ t('server.setup.orDivider') }}</span></div>
+        <div class="auth-divider"><span>{{ t('server.setup.orDivider') }}</span></div>
 
-        <button type="button" class="btn btn-secondary import-btn" :disabled="importing" @click="triggerFamilyRestore">
+        <button type="button" class="btn btn-secondary btn-block" :disabled="importing" @click="triggerFamilyRestore">
           {{ importing ? t('onboarding.restoringFamily') : t('onboarding.restoreFamilyButton') }}
         </button>
         <p class="hint">{{ t('onboarding.restoreFamilyHint') }}</p>
         <input ref="familyRestoreFileInput" type="file" accept="application/json" hidden @change="handleFamilyRestoreFile" />
       </template>
 
-      <p v-if="error" class="error">{{ error }}</p>
+      <p v-if="error" class="field-error">{{ error }}</p>
     </div>
   </div>
 </template>
 
 <style lang="scss" scoped>
-.onboarding-shell {
-  @include viewportHeight('height');
-  @include viewportHeight('min-height');
-  @include overflow(y);
-  display: flex;
-  justify-content: center;
-  padding: 24px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  max-width: 360px;
-  width: 100%;
-  // Vertical auto margins center the card while there's room, and collapse
-  // to 0 (top-aligned, fully scrollable) once it's taller than the
-  // viewport — auto margins can't go negative, so this degrades safely
-  // without depending on `align-items: safe center` on the parent, whose
-  // `safe` keyword Safari supports inconsistently. Without this, Safari
-  // fell back to plain `center`, which crops overflowing content evenly off
-  // *both* edges with no way to scroll up to what's cut off above — hiding
-  // the icon at the top and the last hint at the bottom.
-  margin: auto 0;
-}
-
-.back-link {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  border: none;
-  background: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-  cursor: pointer;
-  padding: 0;
-  margin-bottom: 4px;
-}
-
-.back-link:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.card h1 {
-  margin: 4px 0 0;
-  font-size: 22px;
-}
-
-.hint {
-  color: var(--text-secondary);
-  font-size: 14px;
-  margin: 0 0 8px;
-}
-
-.fresh-btn,
-.import-btn {
-  width: 100%;
-  margin-top: 4px;
-}
-
-.error {
-  color: var(--expense);
-  font-size: 13px;
-  margin: 4px 0 0;
-}
-
-.divider {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-muted);
-  font-size: 12px;
-  margin: 14px 0;
-}
-
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
+/* Layout comes from the shared setup-flow primitives (.auth-*, styles/_auth.scss). */
 </style>
+

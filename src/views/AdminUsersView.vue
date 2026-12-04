@@ -46,11 +46,12 @@
     </div>
     <div class="view-scroll">
       <div class="view-scroll-content">
-        <p class="hint">{{ t('admin.hint') }}</p>
+        <p class="page-intro">{{ t('admin.hint') }}</p>
 
         <div class="add-row">
           <input
             v-model="newEmail"
+            class="input"
             type="email"
             :placeholder="t('admin.emailPlaceholder')"
             @keyup.enter="handleAdd"
@@ -93,8 +94,8 @@
             >
               {{ (u.displayName || u.email).slice(0, 1) }}
             </div>
-            <div class="user-text">
-              <span class="user-name">
+            <div class="row-text">
+              <span class="row-title">
                 {{ u.displayName }}
                 <span
                   v-if="u.id === authStore.uid"
@@ -102,17 +103,17 @@
                   >{{ t('admin.you') }}</span
                 >
               </span>
-              <span class="user-email">{{ u.email }}</span>
+              <span class="row-sub">{{ u.email }}</span>
             </div>
             <button
-              class="chip"
+              class="chip role-chip"
               :class="{ owner: u.role === 'owner' }"
               @click="toggleRole(u.id, u.role)"
             >
               {{ u.role === 'owner' ? t('admin.owner') : t('admin.member') }}
             </button>
             <button
-              class="chip"
+              class="chip role-chip"
               :class="{ active: u.isActive }"
               @click="toggleActive(u.id, u.isActive)"
             >
@@ -122,7 +123,7 @@
         </ul>
         <p
           v-else-if="!admin.loading"
-          class="hint"
+          class="empty"
         >
           {{ t('admin.empty') }}
         </p>
@@ -132,32 +133,20 @@
 </template>
 
 <style lang="scss" scoped>
-  .page-title {
-    font-size: 20px;
-    margin: 8px 0 4px;
-  }
-  .hint {
-    font-size: 13px;
-    color: var(--text-muted);
-    margin: 0 0 16px;
-  }
+  /* .page-title, .page-intro, .input, .field-error, .chip and the row text
+     (.row-text / .row-title / .row-sub) are global — see DESIGN.md. */
   .add-row {
     display: flex;
     gap: 8px;
     margin-bottom: 8px;
   }
+  /* Sits on the page background, so one fill step up (DESIGN.md §2). */
   .add-row input {
     flex: 1;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 10px 12px;
-    font-size: 14px;
-    color: var(--text-primary);
+    min-width: 0;
+    background: var(--surface);
   }
   .field-error {
-    color: var(--expense);
-    font-size: 12px;
     margin: 0 0 12px;
   }
   .user-list {
@@ -191,53 +180,32 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
+    color: var(--on-accent);
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--fs-body);
     text-transform: uppercase;
   }
-  .user-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .user-name {
-    font-size: 14px;
-    font-weight: 600;
-    @include lineClamp(1);
-  }
   .you-badge {
-    font-size: 10px;
+    font-size: var(--fs-micro);
     font-weight: 600;
     color: var(--accent);
     border: 1px solid var(--accent);
     border-radius: var(--radius-pill);
-    padding: 1px 6px;
+    padding: 2px 6px;
     margin-left: 6px;
   }
-  .user-email {
-    font-size: 12px;
-    color: var(--text-muted);
-    @include lineClamp(1);
-  }
-  .chip {
-    border: none;
-    border-radius: var(--radius-pill);
-    padding: 6px 10px;
-    font-size: 12px;
+  .role-chip {
     font-weight: 600;
-    background: var(--surface-2);
-    color: var(--text-secondary);
-    cursor: pointer;
-    flex-shrink: 0;
   }
-  .chip.owner {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  .role-chip.owner {
+    border-color: transparent;
+    background: var(--accent-soft);
     color: var(--accent);
   }
-  .chip.active {
-    background: color-mix(in srgb, var(--income) 16%, transparent);
+  .role-chip.active {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--income) 14%, transparent);
     color: var(--income);
   }
 </style>
+

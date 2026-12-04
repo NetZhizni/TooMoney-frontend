@@ -5,7 +5,7 @@ import { computed, ref, useSlots, watch } from 'vue'
  * Single-select segmented switch (theme, account type, expense/income kind,
  * etc.) — used everywhere a fixed, short list of mutually-exclusive options
  * needs a pill-style toggle. Distinct from the plain `.segmented` global
- * class in style.scss, which stays in place for the one remaining
+ * class in styles/_forms.scss, which stays in place for the one remaining
  * *multi*-select control (OperationsFilterModal.vue's type filter, where
  * several options can be active at once and a single sliding indicator
  * wouldn't make sense).
@@ -96,7 +96,7 @@ watch(activeIndex, (idx, prevIdx) => {
   // sit flush with the container's edge instead of lining up with where
   // the padded buttons actually start. Keeping one source of truth here
   // stops the two from drifting apart if the padding ever changes.
-  --segmented-pad: 3px;
+  --segmented-pad: 4px;
   padding: var(--segmented-pad);
 }
 
@@ -123,9 +123,9 @@ watch(activeIndex, (idx, prevIdx) => {
   min-width: 0;
   border: none;
   background: transparent;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;

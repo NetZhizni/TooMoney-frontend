@@ -779,7 +779,7 @@ function handleDuplicate() {
   <Modal :open="open" :title="isForeign ? t('transactions.form.typeTransfer') : isEdit ? t('transactions.form.editTitle') : t('transactions.form.newTitle')" @close="emit('close')" wide top>
     <div v-if="isForeign && props.transaction" class="foreign-view">
       <div class="foreign-summary">
-        <IconCircle icon="mdiSwapHorizontal" :color="TRANSFER_CATEGORY_COLOR" :size="46" />
+        <IconCircle icon="mdiSwapHorizontal" :color="TRANSFER_CATEGORY_COLOR" :size="44" />
         <div class="foreign-text">
           <span class="foreign-title">{{ t('transactions.form.transferFrom', { name: initiatorName }) }}</span>
           <span class="foreign-sub">
@@ -842,34 +842,34 @@ function handleDuplicate() {
       </button>
     </div>
 
-    <div v-if="form.type !== 'transfer' && subcategories.length" class="subcat-row scrollbar-none">
+    <div v-if="form.type !== 'transfer' && subcategories.length" class="chip-scroller scrollbar-none">
       <button
         v-for="s in subcategories"
         :key="s.id"
-        class="subcat-chip"
+        class="chip subcat-chip"
         :class="{ selected: s.id === form.subcategoryId }"
         :style="s.id === form.subcategoryId ? { background: s.color, borderColor: s.color } : undefined"
         @click="pickSubcategory(s.id)"
       >
-        <MdiIcon :name="s.icon" :size="15" :color="s.id === form.subcategoryId ? '#fff' : s.color" />
+        <MdiIcon :name="s.icon" :size="15" :color="s.id === form.subcategoryId ? 'var(--on-accent)' : s.color" />
         <span>{{ s.name }}</span>
       </button>
     </div>
 
-    <div v-if="toCurrencyOptions.length" class="subcat-row currency-row scrollbar-none" role="group" :aria-label="t('transactions.form.toCurrencyLabel')">
+    <div v-if="toCurrencyOptions.length" class="chip-scroller currency-row scrollbar-none" role="group" :aria-label="t('transactions.form.toCurrencyLabel')">
       <span class="currency-row-label">{{ t('transactions.form.toCurrencyLabel') }}</span>
       <button
         v-for="code in toCurrencyOptions"
         :key="code"
         type="button"
-        class="subcat-chip currency-chip"
+        class="chip currency-chip"
         :class="{ selected: code === categorySideCurrency }"
         :aria-pressed="code === categorySideCurrency"
         @click="pickToCurrency(code)"
       >
         {{ code }}
       </button>
-      <button type="button" class="subcat-chip currency-chip" @click="showToCurrencyPicker = true">
+      <button type="button" class="chip currency-chip" @click="showToCurrencyPicker = true">
         {{ t('transactions.form.otherCurrency') }}
       </button>
     </div>
@@ -1039,29 +1039,29 @@ function handleDuplicate() {
 }
 
 .foreign-title {
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
 .foreign-sub {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-secondary);
 }
 
 .foreign-amount {
-  font-size: 26px;
+  font-size: var(--fs-display-sm);
   font-weight: 700;
   color: var(--transfer);
 }
 
 .foreign-date {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-secondary);
   margin: 6px 0 0;
 }
 
 .foreign-note {
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--text-primary);
   font-style: italic;
   margin: 6px 0 0;
@@ -1087,7 +1087,7 @@ function handleDuplicate() {
 
 .no-accounts p {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: var(--fs-body);
   margin: 0;
 }
 
@@ -1109,14 +1109,14 @@ function handleDuplicate() {
   align-items: center;
   gap: 10px;
   border: none;
-  color: #fff;
+  color: var(--on-accent);
   padding: 14px;
   cursor: pointer;
   text-align: left;
 }
 
 .op-half + .op-half {
-  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
 }
 
 .op-half.placeholder {
@@ -1154,12 +1154,12 @@ function handleDuplicate() {
 }
 
 .op-label {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   opacity: 0.85;
 }
 
 .op-value {
-  font-size: 14.5px;
+  font-size: var(--fs-callout);
   font-weight: 700;
   max-width: 100%;
   @include lineClamp(1);
@@ -1170,39 +1170,13 @@ function handleDuplicate() {
   font-weight: 600;
 }
 
-.subcat-row {
-  display: flex;
-  gap: 8px;
-  @include overflow(x);
-  padding: 2px 2px 10px;
-}
-
-.subcat-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  border-radius: var(--radius-pill);
-  padding: 7px 13px;
-  font-size: 12.5px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.subcat-chip.selected {
-  color: #fff;
-  border-color: transparent;
-}
-
 .currency-row {
   align-items: center;
 }
 
 .currency-row-label {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -1232,7 +1206,7 @@ function handleDuplicate() {
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   margin-bottom: 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -1250,15 +1224,6 @@ function handleDuplicate() {
   padding: 12px;
   background: var(--surface-2);
   border-radius: var(--radius-sm);
-}
-
-.muted {
-  color: var(--text-muted);
-}
-
-.hint {
-  font-size: 11px;
-  color: var(--text-muted);
 }
 
 .submit-error {
@@ -1286,7 +1251,7 @@ function handleDuplicate() {
   color: var(--text-secondary);
   padding: 10px;
   border-radius: var(--radius-sm);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   cursor: pointer;
 }
 

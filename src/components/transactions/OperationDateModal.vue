@@ -223,13 +223,13 @@ function pick(key: string) {
 
 .row-label {
   flex: 1;
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 500;
   color: var(--text-primary);
 }
 
 .row-value {
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   color: var(--text-secondary);
 }
 
@@ -269,7 +269,7 @@ function pick(key: string) {
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 14.5px;
+  font-size: var(--fs-callout);
   font-weight: 600;
   text-transform: capitalize;
   cursor: pointer;
@@ -285,7 +285,7 @@ function pick(key: string) {
 
 .weekday-cell {
   text-align: center;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-muted);
   padding: 4px 0;
@@ -305,7 +305,7 @@ function pick(key: string) {
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   border-radius: 50%;
   cursor: pointer;
 }
@@ -321,7 +321,7 @@ function pick(key: string) {
 
 .day-cell.selected {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .year-stepper {
@@ -333,7 +333,7 @@ function pick(key: string) {
 }
 
 .year-label {
-  font-size: 15px;
+  font-size: var(--fs-callout);
   font-weight: 600;
   color: var(--text-primary);
   min-width: 56px;
@@ -350,7 +350,7 @@ function pick(key: string) {
   border: none;
   background: var(--surface);
   color: var(--text-primary);
-  font-size: 13.5px;
+  font-size: var(--fs-body);
   padding: 10px 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -358,9 +358,12 @@ function pick(key: string) {
 
 .month-cell.selected {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
+/* Quick tiles are global (.quick-row/.quick-btn/…, styles/_content.scss); here
+   they're "Today / Yesterday" date shortcuts: a 2-column grid, the date name
+   is the headline and the date itself the muted sub-line. */
 .quick-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -369,28 +372,16 @@ function pick(key: string) {
 }
 
 .quick-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  border: none;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
   padding: 14px 10px;
-  color: var(--text-secondary);
-  cursor: pointer;
 }
 
 .quick-btn.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .quick-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: var(--fs-body);
 }
 
 .quick-btn.active .quick-title {
@@ -398,7 +389,8 @@ function pick(key: string) {
 }
 
 .quick-sub {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
+  font-weight: 400;
   color: var(--text-muted);
 }
 </style>

@@ -123,7 +123,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     color: var(--text-secondary);
   }
 

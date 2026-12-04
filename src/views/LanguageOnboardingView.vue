@@ -48,28 +48,28 @@ function confirm() {
 </script>
 
 <template>
-  <div class="onboarding-shell">
-    <div class="card">
+  <div class="auth-shell">
+    <div class="auth-card">
       <MdiIcon name="mdiWeb" :size="44" color="var(--accent)" />
       <h1>{{ tp('languageOnboarding.title') }}</h1>
-      <p class="hint">{{ tp('languageOnboarding.hint') }}</p>
+      <p class="auth-lead">{{ tp('languageOnboarding.hint') }}</p>
 
-      <div class="list">
+      <div class="auth-list lang-list">
         <button
           v-for="loc in orderedLocales"
           :key="loc"
           type="button"
-          class="lang-row"
+          class="option-row"
           :class="{ selected: loc === previewLocale }"
           @click="choose(loc)"
         >
-          <img :src="localeFlagUrl(loc)" class="flag" :alt="LOCALE_NAMES[loc]" width="30" height="30" loading="lazy" />
-          <span class="lang-name">{{ LOCALE_NAMES[loc] }}</span>
+          <img :src="localeFlagUrl(loc)" class="flag" :alt="LOCALE_NAMES[loc]" width="28" height="28" loading="lazy" />
+          <span class="option-label">{{ LOCALE_NAMES[loc] }}</span>
           <MdiIcon v-if="loc === previewLocale" name="mdiCheck" :size="18" color="var(--accent)" />
         </button>
       </div>
 
-      <button type="button" class="btn btn-primary confirm-btn" @click="confirm">
+      <button type="button" class="btn btn-primary btn-block" @click="confirm">
         {{ tp('languageOnboarding.confirmButton') }}
       </button>
     </div>
@@ -77,92 +77,18 @@ function confirm() {
 </template>
 
 <style lang="scss" scoped>
-.onboarding-shell {
-  @include viewportHeight('height');
-  @include viewportHeight('min-height');
-  @include overflow(y);
-  display: flex;
-  justify-content: center;
-  padding: 24px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  max-width: 380px;
-  width: 100%;
-  // See OnboardingView.vue's own .card for why auto margins (not `align-items:
-  // safe center`) are what keeps this centered without clipping on overflow.
-  margin: auto 0;
-}
-
-.card h1 {
-  margin: 4px 0 0;
-  font-size: 20px;
-  line-height: 1.4;
-}
-
-.hint {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0 0 4px;
-}
-
-.list {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* Layout comes from the shared setup-flow primitives (.auth-*, styles/_auth.scss);
+   rows are the global .option-row. */
+.lang-list {
   max-height: min(48vh, 380px);
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px;
-}
-
-.lang-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  border: none;
-  background: none;
-  padding: 9px 8px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-
-  @include hover() {
-    background: var(--surface-2);
-  }
-}
-
-.lang-row.selected {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .flag {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   flex-shrink: 0;
   box-shadow: 0 0 0 1px var(--border);
 }
-
-.lang-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.confirm-btn {
-  width: 100%;
-  margin-top: 4px;
-}
 </style>
+
