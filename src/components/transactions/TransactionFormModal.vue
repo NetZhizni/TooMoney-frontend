@@ -809,15 +809,13 @@ function handleDuplicate() {
     </div>
 
     <template v-else>
-    <!-- Wrapped: Segmented renders two root nodes, so a class set on it never
-         gets this component's scoped-style attribute and its margin was lost. -->
-    <div v-if="!lockedByReceipt" class="type-toggle">
-      <Segmented
-        :model-value="form.type"
-        :options="typeSegmentOptions"
-        @update:model-value="(v) => setType(v as TransactionType)"
-      />
-    </div>
+    <Segmented
+      v-if="!lockedByReceipt"
+      class="type-toggle"
+      :model-value="form.type"
+      :options="typeSegmentOptions"
+      @update:model-value="(v) => setType(v as TransactionType)"
+    />
 
     <div v-if="lockedByReceipt" class="receipt-lock-hint">
       <MdiIcon name="mdiReceiptTextOutline" :size="14" color="var(--text-muted)" />

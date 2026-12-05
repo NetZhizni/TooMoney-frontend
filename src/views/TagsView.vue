@@ -103,7 +103,7 @@ function handleDeleteRequest() {
 /* .page-title, .page-intro, .empty, .archived-* are global (styles/_content.scss). */
 .tag-list {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;

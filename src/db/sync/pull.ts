@@ -202,7 +202,7 @@ async function applyUserDirectory(users: UserDirectoryEntry[]): Promise<void> {
     const freshIds = new Set(users.map((u) => u.id))
     const staleIds = (await db.users.toCollection().primaryKeys()).filter((id) => !freshIds.has(id as string))
     if (staleIds.length) await db.users.bulkDelete(staleIds)
-    await db.users.bulkPut(users)
+    await db.users.bulkPut(users.map((user, joinOrder) => ({ ...user, joinOrder })))
   })
 }
 

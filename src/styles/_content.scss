@@ -16,7 +16,7 @@
   font-size: var(--fs-footnote);
   line-height: 1.5;
   color: var(--text-secondary);
-  margin: 0 0 8px;
+  margin: 0;
 }
 
 // Heading of a block inside a page or sheet ("Balance history", "Expenses").
@@ -253,11 +253,19 @@
 }
 
 /* ---------- Detail sheet (account / category): header, actions, sections ---------- */
+// The sheet's top: .detail-head, then its actions (a .btn-row, or a
+// .btn-stack of the .btn-row and a .btn-block), and anything else above the
+// first .sheet-section — 16px apart.
+.detail-top {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .detail-head {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 16px;
 }
 
 .detail-head-text {
@@ -293,7 +301,6 @@
 .quick-row {
   display: flex;
   gap: 8px;
-  margin-bottom: 4px;
 }
 
 .quick-btn {

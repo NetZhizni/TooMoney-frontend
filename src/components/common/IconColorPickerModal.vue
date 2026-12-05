@@ -40,45 +40,60 @@ function confirm() {
 
 <template>
   <Modal :open="open" :title="t('common.iconAndColor')" @close="emit('close')">
-    <div class="preview">
-      <IconCircle :icon="localIcon" :color="localColor" :size="88" />
+    <div class="icon-color">
+      <div class="preview">
+        <IconCircle :icon="localIcon" :color="localColor" :size="88" />
+      </div>
+
+      <div class="picker-body">
+        <div class="tab-switch">
+          <button class="tab-btn" :class="{ active: tab === 'icon' }" @click="tab = 'icon'">
+            <MdiIcon name="mdiStarOutline" :size="18" />
+            <span>{{ t('common.icon') }}</span>
+          </button>
+          <button class="tab-btn" :class="{ active: tab === 'color' }" @click="tab = 'color'">
+            <MdiIcon name="mdiPaletteOutline" :size="18" />
+            <span>{{ t('common.color') }}</span>
+          </button>
+        </div>
+
+        <IconPicker
+          v-if="tab === 'icon'"
+          :model-value="localIcon"
+          :color="localColor"
+          @update:model-value="(v) => (localIcon = v)"
+        />
+        <ColorPicker v-else :model-value="localColor" @update:model-value="(v) => (localColor = v)" />
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" :disabled="!changed" @click="confirm">{{ t('common.choose') }}</button>
     </div>
-
-    <div class="tab-switch">
-      <button class="tab-btn" :class="{ active: tab === 'icon' }" @click="tab = 'icon'">
-        <MdiIcon name="mdiStarOutline" :size="18" />
-        <span>{{ t('common.icon') }}</span>
-      </button>
-      <button class="tab-btn" :class="{ active: tab === 'color' }" @click="tab = 'color'">
-        <MdiIcon name="mdiPaletteOutline" :size="18" />
-        <span>{{ t('common.color') }}</span>
-      </button>
-    </div>
-
-    <IconPicker
-      v-if="tab === 'icon'"
-      :model-value="localIcon"
-      :color="localColor"
-      @update:model-value="(v) => (localIcon = v)"
-    />
-    <ColorPicker v-else :model-value="localColor" @update:model-value="(v) => (localColor = v)" />
-
-    <button type="button" class="btn btn-primary btn-block confirm-btn" :disabled="!changed" @click="confirm">{{ t('common.choose') }}</button>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
+/* Preview, then the tabs with their picker, then the button. */
+.icon-color {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 .preview {
   display: flex;
   justify-content: center;
-  margin-bottom: 16px;
 }
 
 .tab-switch {
   display: flex;
   justify-content: center;
   gap: 10px;
-  margin-bottom: 20px;
 }
 
 .tab-btn {
@@ -101,8 +116,5 @@ function confirm() {
   color: var(--accent);
 }
 
-.confirm-btn {
-  margin-top: 16px;
-}
 </style>
 

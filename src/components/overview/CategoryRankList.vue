@@ -72,31 +72,40 @@ function toggle(id: string) {
         <span v-else-if="hasExpandable" class="rank-toggle-slot" aria-hidden="true" />
       </div>
 
-      <Transition name="rank-sub">
-        <div v-if="row.children?.length && expanded.has(row.id)" class="rank-sub-list">
-          <component
-            :is="sub.static ? 'div' : 'button'"
-            v-for="sub in row.children"
-            :key="sub.id"
-            class="rank-row rank-row--sub"
-            :class="{ 'rank-row--static': sub.static }"
-            @click="!sub.static && emit('select', sub.id)"
-          >
-            <IconCircle :icon="sub.icon" :color="sub.color" :size="24" />
-            <div class="rank-mid">
-              <div class="rank-top">
-                <span class="rank-name">{{ sub.name }}</span>
-                <span class="rank-amount">{{ formatMoney(sub.amount, currency) }}</span>
+      <!-- Always rendered, so the height can animate (grid rows 0fr ↔ 1fr);
+           `inert` keeps the folded rows out of the tab order and screen readers. -->
+      <div
+        v-if="row.children?.length"
+        class="rank-sub"
+        :class="{ open: expanded.has(row.id) }"
+        :inert="!expanded.has(row.id)"
+      >
+        <div class="rank-sub-clip">
+          <div class="rank-sub-list">
+            <component
+              :is="sub.static ? 'div' : 'button'"
+              v-for="sub in row.children"
+              :key="sub.id"
+              class="rank-row rank-row--sub"
+              :class="{ 'rank-row--static': sub.static }"
+              @click="!sub.static && emit('select', sub.id)"
+            >
+              <IconCircle :icon="sub.icon" :color="sub.color" :size="24" />
+              <div class="rank-mid">
+                <div class="rank-top">
+                  <span class="rank-name">{{ sub.name }}</span>
+                  <span class="rank-amount">{{ formatMoney(sub.amount, currency) }}</span>
+                </div>
+                <div class="rank-track">
+                  <!-- Share of its own category, not of the whole period. -->
+                  <div class="rank-fill" :style="{ width: `${pct(sub.amount, row.amount)}%`, background: sub.color }" />
+                </div>
               </div>
-              <div class="rank-track">
-                <!-- Share of its own category, not of the whole period. -->
-                <div class="rank-fill" :style="{ width: `${pct(sub.amount, row.amount)}%`, background: sub.color }" />
-              </div>
-            </div>
-            <span class="rank-pct">{{ pct(sub.amount, row.amount) }}%</span>
-          </component>
+              <span class="rank-pct">{{ pct(sub.amount, row.amount) }}%</span>
+            </component>
+          </div>
         </div>
-      </Transition>
+      </div>
     </div>
     <p v-if="!rows.length" key="empty" class="empty">{{ t('overview.noDataForPeriod') }}</p>
   </TransitionGroup>
@@ -227,12 +236,35 @@ function toggle(id: string) {
   }
 
   :deep(svg) {
-    @include transition();
+    @include transition(transform, 0.25s);
   }
 }
 
 .rank-toggle.open :deep(svg) {
   transform: rotate(180deg);
+}
+
+/* Unfolding: a one-row grid whose row goes 0fr → 1fr animates to the content's
+   real height, with no measuring in JS. */
+.rank-sub {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.25s ease-in-out,
+    opacity 0.25s ease-in-out;
+}
+
+.rank-sub.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* The clipping grid item. It carries no vertical padding: padding here would
+   stay visible when the row is at 0fr, so it lives on .rank-sub-list inside. */
+.rank-sub-clip {
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Subcategories sit under their category's name (icon 36 + gap 12 = 48) and
@@ -255,15 +287,5 @@ function toggle(id: string) {
 
 .rank-row--sub .rank-track {
   height: 4px;
-}
-
-.rank-sub-enter-active,
-.rank-sub-leave-active {
-  @include transition();
-}
-.rank-sub-enter-from,
-.rank-sub-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
 }
 </style>

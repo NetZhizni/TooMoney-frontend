@@ -223,6 +223,9 @@ useECharts(chartEl, option)
 <style lang="scss" scoped>
 .chart-wrap {
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .chart-head {
@@ -230,7 +233,6 @@ useECharts(chartEl, option)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
 }
 
 .view-toggle {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { usePeriodStore } from '../../stores/period'
-import { MONTHS, MONTHS_SHORT, MONTHS_GENITIVE } from '../../utils/format'
+import { periodLabel as labelOf } from '../../utils/periodLabel'
 import { t } from '../../i18n'
 import MdiIcon from '../common/MdiIcon.vue'
 import PeriodPickerPopover from './PeriodPickerPopover.vue'
@@ -19,27 +19,7 @@ function daysInCurrentMonth(): number {
   return new Date(period.year, period.month + 1, 0).getDate()
 }
 
-const periodLabel = computed(() => {
-  switch (period.granularity) {
-    case 'day': {
-      const d = new Date(period.anchor)
-      return `${d.getDate()} ${MONTHS_GENITIVE[d.getMonth()]} ${d.getFullYear()}`
-    }
-    case 'week': {
-      const s = new Date(period.start)
-      const e = new Date(period.end)
-      return s.getMonth() === e.getMonth()
-        ? `${s.getDate()}–${e.getDate()} ${MONTHS_SHORT[s.getMonth()]}`
-        : `${s.getDate()} ${MONTHS_SHORT[s.getMonth()]} – ${e.getDate()} ${MONTHS_SHORT[e.getMonth()]}`
-    }
-    case 'month':
-      return `${MONTHS[period.month]} ${period.year}`
-    case 'year':
-      return String(period.year)
-    case 'all':
-      return t('period.allTime')
-  }
-})
+const periodLabel = computed(() => labelOf(period.granularity, period))
 </script>
 
 <template>

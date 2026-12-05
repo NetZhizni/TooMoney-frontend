@@ -119,31 +119,48 @@ function applyCustom() {
   />
 
   <Modal :open="showCustom" :title="t('recurring.custom.title')" @close="showCustom = false">
-    <div class="stepper">
-      <button type="button" class="step-btn" :disabled="draftInterval <= 1" :aria-label="t('recurring.custom.decrease')" @click="step(-1)">
-        <MdiIcon name="mdiMinus" :size="22" />
-      </button>
-      <div class="step-value">
-        <span class="step-number">{{ draftInterval }}</span>
-        <span class="step-unit">{{ unitWord(draftUnit, draftInterval) }}</span>
+    <div class="custom-sheet">
+      <div class="custom-body">
+        <div class="stepper">
+          <button type="button" class="step-btn" :disabled="draftInterval <= 1" :aria-label="t('recurring.custom.decrease')" @click="step(-1)">
+            <MdiIcon name="mdiMinus" :size="22" />
+          </button>
+          <div class="step-value">
+            <span class="step-number">{{ draftInterval }}</span>
+            <span class="step-unit">{{ unitWord(draftUnit, draftInterval) }}</span>
+          </div>
+          <button type="button" class="step-btn" :disabled="draftInterval >= MAX_INTERVAL" :aria-label="t('recurring.custom.increase')" @click="step(1)">
+            <MdiIcon name="mdiPlus" :size="22" />
+          </button>
+        </div>
+
+        <Segmented :model-value="draftUnit" :options="unitOptions" @update:model-value="(v) => (draftUnit = v as RecurringFrequency)" />
+
+        <div class="custom-summary">
+          <span class="custom-label">{{ recurrenceLabel(draftUnit, draftInterval) }}</span>
+          <span class="custom-preview">{{ draftPreview }}</span>
+        </div>
       </div>
-      <button type="button" class="step-btn" :disabled="draftInterval >= MAX_INTERVAL" :aria-label="t('recurring.custom.increase')" @click="step(1)">
-        <MdiIcon name="mdiPlus" :size="22" />
-      </button>
+
+      <button type="button" class="btn btn-primary done" @click="applyCustom">{{ t('common.done') }}</button>
     </div>
-
-    <Segmented class="unit-toggle" :model-value="draftUnit" :options="unitOptions" @update:model-value="(v) => (draftUnit = v as RecurringFrequency)" />
-
-    <div class="custom-summary">
-      <span class="custom-label">{{ recurrenceLabel(draftUnit, draftInterval) }}</span>
-      <span class="custom-preview">{{ draftPreview }}</span>
-    </div>
-
-    <button type="button" class="btn btn-primary done" @click="applyCustom">{{ t('common.done') }}</button>
   </Modal>
 </template>
 
 <style scoped>
+/* Stepper, unit and its summary 12px apart; the button 16px below them. */
+.custom-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.custom-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .stepper {
   display: flex;
   align-items: center;
@@ -152,7 +169,6 @@ function applyCustom() {
   background: var(--surface-2);
   border-radius: var(--radius-md);
   padding: 14px 16px;
-  margin-bottom: 12px;
 }
 
 .step-btn {
@@ -196,16 +212,11 @@ function applyCustom() {
   color: var(--text-secondary);
 }
 
-.unit-toggle {
-  margin-bottom: 12px;
-}
-
 .custom-summary {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 0 4px;
-  margin-bottom: 16px;
 }
 
 .custom-label {

@@ -919,7 +919,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-bottom: 12px;
   }
 
   .filter-chip {
@@ -968,7 +967,6 @@
     background: var(--surface);
     border-radius: var(--radius-md);
     overflow: hidden;
-    margin-bottom: 12px;
     box-shadow: var(--shadow-sm);
   }
 
@@ -999,12 +997,12 @@
     color: var(--expense);
   }
 
-  .day-group {
-    margin-bottom: 6px;
-  }
-
+  /* Rows (and receipt cards) 6px apart, as DESIGN.md has list rows. */
   .tx-list {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .day-heading {
@@ -1080,7 +1078,6 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
     padding: 10px 12px;
-    margin-bottom: 6px;
     cursor: pointer;
     text-align: left;
     color: inherit;

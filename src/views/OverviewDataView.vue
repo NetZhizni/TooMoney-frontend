@@ -554,11 +554,6 @@ function openTagOperations(tagId: string) {
 
 <style lang="scss" scoped>
 /* .card, .section-title and the .metric tiles are global — see DESIGN.md. */
-.type-toggle {
-  max-width: 260px;
-  margin: 0 auto;
-}
-
 .panel-stack {
   display: flex;
   flex-direction: column;
@@ -645,7 +640,6 @@ function openTagOperations(tagId: string) {
   font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-muted);
-  margin-top: 2px;
 }
 .balance-delta.up {
   color: var(--income);

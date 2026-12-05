@@ -27,7 +27,7 @@ const settings = useSettingsStore()
 
 // The family directory (profiles.all) already includes the signed-in user
 // themselves — pinned to the top and labeled "Ви" instead of appearing as
-// just another row.
+// just another row. Everyone else follows in the order they joined.
 const others = computed(() => profiles.all.filter((p) => p.uid !== authStore.uid))
 
 function isSelected(uid: string): boolean {
@@ -161,86 +161,100 @@ function sharePct(uid: string): number {
 
 <template>
   <Modal :open="open" :title="t('layout.userSwitcher.title')" @close="emit('close')">
-    <p class="page-intro">{{ t('layout.userSwitcher.hint') }}</p>
+    <div class="switcher">
+      <p class="page-intro">{{ t('layout.userSwitcher.hint') }}</p>
 
-    <div class="list">
-      <button class="option-row user-row" :class="{ selected: viewAs.mode === 'all' }" @click="selectAll">
-        <span class="avatar avatar-fallback all-icon">
-          <MdiIcon name="mdiAccountGroup" :size="20" />
-        </span>
-        <span class="row-mid">
-          <span class="row-top">
-            <span class="name">{{ t('layout.userSwitcher.all') }}</span>
-            <span class="amount" :class="{ negative: grandTotal < 0, computing }">
-              {{ !loaded ? '…' : formatMoney(animatedGrandTotal ?? 0, settings.baseCurrency) }}
+      <div class="list">
+        <button class="option-row user-row" :class="{ selected: viewAs.mode === 'all' }" @click="selectAll">
+          <span class="avatar avatar-fallback all-icon">
+            <MdiIcon name="mdiAccountGroup" :size="20" />
+          </span>
+          <span class="row-mid">
+            <span class="row-top">
+              <span class="name">{{ t('layout.userSwitcher.all') }}</span>
+              <span class="amount" :class="{ negative: grandTotal < 0, computing }">
+                {{ !loaded ? '…' : formatMoney(animatedGrandTotal ?? 0, settings.baseCurrency) }}
+              </span>
             </span>
           </span>
-        </span>
-        <MdiIcon v-if="viewAs.mode === 'all'" name="mdiCheck" :size="18" color="var(--accent)" />
-      </button>
+        </button>
 
-      <button
-        v-if="authStore.profile"
-        class="option-row user-row"
-        :class="{ selected: isSelected(authStore.profile.uid) }"
-        @click="select(authStore.profile)"
-      >
-        <img v-if="authStore.profile.photoURL" :src="authStore.profile.photoURL" class="avatar" alt="" />
-        <span v-else class="avatar avatar-fallback" :style="{ background: authStore.profile.color }">
-          {{ authStore.profile.displayName.slice(0, 1) }}
-        </span>
-        <span class="row-mid">
-          <span class="row-top">
-            <span class="name">{{ authStore.profile.displayName }}</span>
-            <span class="you-tag">{{ t('layout.userSwitcher.you') }}</span>
-            <span class="amount" :class="{ negative: totalFor(authStore.profile.uid) < 0, computing }">
-              {{ !loaded ? '…' : formatMoney(totalFor(authStore.profile.uid), settings.baseCurrency) }}
+        <button
+          v-if="authStore.profile"
+          class="option-row user-row"
+          :class="{ selected: isSelected(authStore.profile.uid) }"
+          @click="select(authStore.profile)"
+        >
+          <img v-if="authStore.profile.photoURL" :src="authStore.profile.photoURL" class="avatar" alt="" />
+          <span v-else class="avatar avatar-fallback" :style="{ background: authStore.profile.color }">
+            {{ authStore.profile.displayName.slice(0, 1) }}
+          </span>
+          <span class="row-mid">
+            <span class="row-top">
+              <span class="name">{{ authStore.profile.displayName }}</span>
+              <span class="you-tag">{{ t('layout.userSwitcher.you') }}</span>
+              <span class="amount" :class="{ negative: totalFor(authStore.profile.uid) < 0, computing }">
+                {{ !loaded ? '…' : formatMoney(totalFor(authStore.profile.uid), settings.baseCurrency) }}
+              </span>
+            </span>
+            <span class="row-track">
+              <span
+                class="row-fill"
+                :style="{ width: `${sharePct(authStore.profile.uid)}%`, background: authStore.profile.color }"
+              />
             </span>
           </span>
-          <span class="row-track">
-            <span
-              class="row-fill"
-              :style="{ width: `${sharePct(authStore.profile.uid)}%`, background: authStore.profile.color }"
-            />
-          </span>
-        </span>
-        <MdiIcon v-if="isSelected(authStore.profile.uid)" name="mdiCheck" :size="18" color="var(--accent)" />
-      </button>
+        </button>
 
-      <button v-for="p in others" :key="p.uid" class="option-row user-row" :class="{ selected: isSelected(p.uid) }" @click="select(p)">
-        <img v-if="p.photoURL" :src="p.photoURL" class="avatar" alt="" />
-        <span v-else class="avatar avatar-fallback" :style="{ background: p.color }">
-          {{ p.displayName.slice(0, 1) }}
-        </span>
-        <span class="row-mid">
-          <span class="row-top">
-            <span class="name">{{ p.displayName }}</span>
-            <span class="amount" :class="{ negative: totalFor(p.uid) < 0, computing }">
-              {{ !loaded ? '…' : formatMoney(totalFor(p.uid), settings.baseCurrency) }}
+        <button v-for="p in others" :key="p.uid" class="option-row user-row" :class="{ selected: isSelected(p.uid) }" @click="select(p)">
+          <img v-if="p.photoURL" :src="p.photoURL" class="avatar" alt="" />
+          <span v-else class="avatar avatar-fallback" :style="{ background: p.color }">
+            {{ p.displayName.slice(0, 1) }}
+          </span>
+          <span class="row-mid">
+            <span class="row-top">
+              <span class="name">{{ p.displayName }}</span>
+              <span class="amount" :class="{ negative: totalFor(p.uid) < 0, computing }">
+                {{ !loaded ? '…' : formatMoney(totalFor(p.uid), settings.baseCurrency) }}
+              </span>
+            </span>
+            <span class="row-track">
+              <span class="row-fill" :style="{ width: `${sharePct(p.uid)}%`, background: p.color }" />
             </span>
           </span>
-          <span class="row-track">
-            <span class="row-fill" :style="{ width: `${sharePct(p.uid)}%`, background: p.color }" />
-          </span>
-        </span>
-        <MdiIcon v-if="isSelected(p.uid)" name="mdiCheck" :size="18" color="var(--accent)" />
-      </button>
+        </button>
 
-      <p v-if="!others.length" class="empty">{{ t('layout.userSwitcher.empty') }}</p>
+        <p v-if="!others.length" class="empty">{{ t('layout.userSwitcher.empty') }}</p>
+      </div>
+
+      <p class="hint swipe-hint">{{ t('layout.userSwitcher.swipeHint') }}</p>
     </div>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
 /* .page-intro, .option-row (+ .selected) and .empty are global — see DESIGN.md. */
-.page-intro {
-  margin-bottom: 12px;
+.switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .list {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* Tip for TopHeader's avatar swipe: touch screens only, where there's a finger to swipe with. */
+.swipe-hint {
+  display: none;
+  margin-top: 0;
+  text-align: center;
+
+  @media (pointer: coarse) {
+    display: block;
+  }
 }
 
 .user-row {

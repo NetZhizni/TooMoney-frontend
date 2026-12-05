@@ -8,6 +8,14 @@ export interface UserDirectoryEntry {
   displayName: string
   photoUrl: string | null
   color: string
+  /**
+   * Position in the server's listing, which is in the order members joined
+   * the family (the backend sorts it by created_at). Stamped locally by
+   * pull.ts's applyUserDirectory, because Dexie hands rows back sorted by id.
+   * Not indexed, so it needs no new schema version. Missing on rows written
+   * before it existed, until the next directory pull.
+   */
+  joinOrder?: number
 }
 
 export type SyncableEntity = 'accounts' | 'categories' | 'tags' | 'transactions' | 'recurringTemplates' | 'budgets' | 'receipts'

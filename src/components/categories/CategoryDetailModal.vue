@@ -268,20 +268,24 @@ async function quickApply(amount: number) {
 <template>
   <Modal :open="open" :title="t('categories.detail.title')" @close="emit('close')">
     <template v-if="category">
-      <div class="detail-head">
-        <IconCircle :icon="category.icon" :color="category.color" :size="64" />
-        <div class="detail-head-text">
-          <span class="detail-name">{{ category.name }}</span>
-          <span class="detail-amount" :style="{ color: category.color }">{{ formatMoney(total, currency) }}</span>
-          <span v-if="currencyBreakdownLabel" class="detail-meta">{{ currencyBreakdownLabel }}</span>
+      <div class="detail-top">
+        <div class="detail-head">
+          <IconCircle :icon="category.icon" :color="category.color" :size="64" />
+          <div class="detail-head-text">
+            <span class="detail-name">{{ category.name }}</span>
+            <span class="detail-amount" :style="{ color: category.color }">{{ formatMoney(total, currency) }}</span>
+            <span v-if="currencyBreakdownLabel" class="detail-meta">{{ currencyBreakdownLabel }}</span>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <div class="btn-row detail-actions">
+            <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', category)">{{ t('categories.detail.addOperation') }}</button>
+            <button class="btn btn-secondary" @click="emit('viewOperations', category)">{{ t('categories.detail.operationsForPeriod') }}</button>
+          </div>
+          <button v-if="!readonly" class="btn btn-secondary btn-block" @click="emit('edit', category)">{{ t('categories.detail.editCategory') }}</button>
         </div>
       </div>
-
-      <div class="btn-row detail-actions">
-        <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', category)">{{ t('categories.detail.addOperation') }}</button>
-        <button class="btn btn-secondary" @click="emit('viewOperations', category)">{{ t('categories.detail.operationsForPeriod') }}</button>
-      </div>
-      <button v-if="!readonly" class="btn btn-secondary btn-block edit-btn" @click="emit('edit', category)">{{ t('categories.detail.editCategory') }}</button>
 
       <div v-if="showBudgetSection" class="sheet-section">
         <div class="sub-header">
@@ -355,14 +359,16 @@ async function quickApply(amount: number) {
 </template>
 
 <style lang="scss" scoped>
-.edit-btn {
-  margin-top: 8px;
+/* A section's header line, then its content. */
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .sub-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
   font-size: var(--fs-footnote);
   color: var(--text-secondary);
   font-weight: 600;

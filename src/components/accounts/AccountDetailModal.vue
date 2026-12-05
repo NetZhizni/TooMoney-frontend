@@ -105,31 +105,37 @@ const periodDelta = computed(() => {
 <template>
   <Modal :open="open" :title="t('accounts.detail.title')" @close="emit('close')">
     <template v-if="account">
-      <div class="detail-head">
-        <IconCircle :icon="account.icon" :color="account.color" :size="64" square />
-        <div class="detail-head-text">
-          <span class="detail-name">{{ account.name }}</span>
-          <span class="detail-meta">{{ typeLabel }}</span>
-          <span class="detail-amount" :class="{ negative: currentBalance < 0 }">
-            {{ formatMoney(currentBalance, account.currency, { currencyDisplay: account.currencyDisplay }) }}
-          </span>
+      <div class="detail-top">
+        <div class="detail-head">
+          <IconCircle :icon="account.icon" :color="account.color" :size="64" square />
+          <div class="detail-head-text">
+            <span class="detail-name">{{ account.name }}</span>
+            <span class="detail-meta">{{ typeLabel }}</span>
+            <span class="detail-amount" :class="{ negative: currentBalance < 0 }">
+              {{ formatMoney(currentBalance, account.currency, { currencyDisplay: account.currencyDisplay }) }}
+            </span>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <div class="btn-row detail-actions">
+            <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', account)">{{ t('accounts.detail.addOperation') }}</button>
+            <button class="btn btn-secondary" @click="emit('viewOperations', account)">{{ t('accounts.detail.operations') }}</button>
+          </div>
+          <button v-if="!readonly" class="btn btn-secondary btn-block" @click="emit('edit', account)">{{ t('accounts.detail.editAccount') }}</button>
         </div>
       </div>
-
-      <div class="btn-row detail-actions">
-        <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', account)">{{ t('accounts.detail.addOperation') }}</button>
-        <button class="btn btn-secondary" @click="emit('viewOperations', account)">{{ t('accounts.detail.operations') }}</button>
-      </div>
-      <button v-if="!readonly" class="btn btn-secondary btn-block edit-btn" @click="emit('edit', account)">{{ t('accounts.detail.editAccount') }}</button>
 
       <div v-if="goal" class="sheet-section">
         <h3 class="section-title">{{ t('accounts.detail.goalTitle') }}</h3>
-        <div class="goal-head">
-          <span class="goal-amounts">{{ t('accounts.goal.progress', { saved: money(Math.max(0, currentBalance)), target: money(goal.target) }) }}</span>
-          <span class="goal-pct">{{ t('accounts.goal.percent', { pct: Math.round(goal.ratio * 100) }) }}</span>
-        </div>
-        <div class="goal-track">
-          <div class="goal-fill" :style="{ width: `${goal.ratio * 100}%`, background: account.color }" />
+        <div class="goal-bar">
+          <div class="goal-head">
+            <span class="goal-amounts">{{ t('accounts.goal.progress', { saved: money(Math.max(0, currentBalance)), target: money(goal.target) }) }}</span>
+            <span class="goal-pct">{{ t('accounts.goal.percent', { pct: Math.round(goal.ratio * 100) }) }}</span>
+          </div>
+          <div class="goal-track">
+            <div class="goal-fill" :style="{ width: `${goal.ratio * 100}%`, background: account.color }" />
+          </div>
         </div>
         <p v-if="goal.reached" class="goal-line reached">{{ t('accounts.goal.reached') }}</p>
         <template v-else>
@@ -148,12 +154,14 @@ const periodDelta = computed(() => {
 
       <div v-if="credit" class="sheet-section">
         <h3 class="section-title">{{ t('accounts.credit.title') }}</h3>
-        <div class="goal-head">
-          <span class="goal-amounts">{{ t('accounts.credit.used', { used: money(credit.used), limit: money(credit.limit) }) }}</span>
-          <span class="goal-pct">{{ t('accounts.goal.percent', { pct: Math.round(credit.ratio * 100) }) }}</span>
-        </div>
-        <div class="goal-track">
-          <div class="goal-fill" :style="{ width: `${credit.ratio * 100}%`, background: credit.overLimit > 0 ? 'var(--expense)' : account.color }" />
+        <div class="goal-bar">
+          <div class="goal-head">
+            <span class="goal-amounts">{{ t('accounts.credit.used', { used: money(credit.used), limit: money(credit.limit) }) }}</span>
+            <span class="goal-pct">{{ t('accounts.goal.percent', { pct: Math.round(credit.ratio * 100) }) }}</span>
+          </div>
+          <div class="goal-track">
+            <div class="goal-fill" :style="{ width: `${credit.ratio * 100}%`, background: credit.overLimit > 0 ? 'var(--expense)' : account.color }" />
+          </div>
         </div>
         <p v-if="credit.overLimit > 0" class="goal-line overdue">{{ t('accounts.credit.overLimit', { amount: money(credit.overLimit) }) }}</p>
         <p v-else class="goal-line">{{ t('accounts.credit.available', { amount: money(credit.available) }) }}</p>
@@ -184,16 +192,17 @@ const periodDelta = computed(() => {
 .detail-amount.negative {
   color: var(--expense);
 }
-.edit-btn {
-  margin-top: 8px;
+/* The amounts line and its progress track. */
+.goal-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-
 .goal-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
-  margin-bottom: 6px;
 }
 .goal-amounts {
   font-size: var(--fs-footnote);

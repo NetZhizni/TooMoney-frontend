@@ -102,36 +102,38 @@ function subPct(amount: number): number {
 <template>
   <Modal :open="open" :title="title" @close="emit('close')">
     <template v-if="detail">
-      <div class="detail-head">
-        <IconCircle :icon="detail.icon" :color="detail.color" :size="64" />
-        <div class="detail-head-text">
-          <span class="detail-name">{{ detail.name }}</span>
-          <span class="detail-amount" :class="detail.isTransfers ? 'transfer' : kind">{{ formatMoney(detail.total, currency) }}</span>
-          <span class="detail-meta">{{ shareLabel }}</span>
-          <span v-if="trend" class="trend" :class="trend.tone">
-            <MdiIcon :name="trend.icon" :size="14" />
-            {{ trend.label }}
-          </span>
+      <div class="detail-top">
+        <div class="detail-head">
+          <IconCircle :icon="detail.icon" :color="detail.color" :size="64" />
+          <div class="detail-head-text">
+            <span class="detail-name">{{ detail.name }}</span>
+            <span class="detail-amount" :class="detail.isTransfers ? 'transfer' : kind">{{ formatMoney(detail.total, currency) }}</span>
+            <span class="detail-meta">{{ shareLabel }}</span>
+            <span v-if="trend" class="trend" :class="trend.tone">
+              <MdiIcon :name="trend.icon" :size="14" />
+              {{ trend.label }}
+            </span>
+          </div>
         </div>
-      </div>
 
-      <div class="btn-row detail-actions">
-        <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', detail.id)">{{ t('categories.detail.addOperation') }}</button>
-        <button class="btn btn-secondary" @click="emit('viewOperations', detail.id)">{{ t('accounts.detail.operations') }}</button>
-      </div>
+        <div class="btn-row detail-actions">
+          <button v-if="!readonly" class="btn btn-primary" @click="emit('addOperation', detail.id)">{{ t('categories.detail.addOperation') }}</button>
+          <button class="btn btn-secondary" @click="emit('viewOperations', detail.id)">{{ t('accounts.detail.operations') }}</button>
+        </div>
 
-      <div class="metric-row stats">
-        <div class="metric">
-          <span class="metric-label">{{ t('overview.transactionCount') }}</span>
-          <span class="metric-value">{{ detail.count }}</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">{{ t(kind === 'income' ? 'overview.avgIncome' : 'overview.avgReceipt') }}</span>
-          <span class="metric-value">{{ formatMoney(detail.average, currency) }}</span>
-        </div>
-        <div v-if="detail.previousTotal !== null" class="metric">
-          <span class="metric-label">{{ t('overview.detail.previousPeriod') }}</span>
-          <span class="metric-value">{{ formatMoney(detail.previousTotal, currency) }}</span>
+        <div class="metric-row stats">
+          <div class="metric">
+            <span class="metric-label">{{ t('overview.transactionCount') }}</span>
+            <span class="metric-value">{{ detail.count }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">{{ t(kind === 'income' ? 'overview.avgIncome' : 'overview.avgReceipt') }}</span>
+            <span class="metric-value">{{ formatMoney(detail.average, currency) }}</span>
+          </div>
+          <div v-if="detail.previousTotal !== null" class="metric">
+            <span class="metric-label">{{ t('overview.detail.previousPeriod') }}</span>
+            <span class="metric-value">{{ formatMoney(detail.previousTotal, currency) }}</span>
+          </div>
         </div>
       </div>
 
@@ -174,7 +176,7 @@ function subPct(amount: number): number {
 </template>
 
 <style lang="scss" scoped>
-/* .detail-*, .btn-row, .metric-*, .sheet-section and the row text classes are
+/* .detail-* (with .detail-top's 16px stack), .btn-row, .metric-*, .sheet-section and the row text classes are
    global — see DESIGN.md. */
 .detail-amount.expense {
   color: var(--expense);
@@ -193,7 +195,6 @@ function subPct(amount: number): number {
   font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-muted);
-  margin-top: 2px;
 }
 .trend.good {
   color: var(--income);
@@ -203,9 +204,6 @@ function subPct(amount: number): number {
 }
 
 /* Inside a sheet: one fill step up, no shadow (DESIGN.md's fill-step rule). */
-.stats {
-  margin-top: 16px;
-}
 .stats .metric {
   background: var(--surface-2);
   box-shadow: none;

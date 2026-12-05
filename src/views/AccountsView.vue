@@ -305,11 +305,6 @@
    scroll container for the account list below them.
    .empty-state, .archived-* and .fab-row/.fab are global (see DESIGN.md). */
 
-  .tabs {
-    margin-bottom: 14px;
-    background: var(--page-bg);
-  }
-
   .list {
     position: relative;
     display: flex;

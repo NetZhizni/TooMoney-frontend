@@ -4,6 +4,7 @@ import { liveQuery } from 'dexie'
 import { db, type UserDirectoryEntry } from '../db/schema'
 import { pullUserDirectory } from '../db/sync'
 import type { Profile } from '../types/models'
+import { sortByJoinOrder } from '../utils/joinOrder'
 
 /** Minimal directory row -> Profile shape (email/role/isActive/createdAt aren't in GET /api/users — nothing here reads them). */
 function toProfile(entry: UserDirectoryEntry): Profile {
@@ -20,7 +21,7 @@ function toProfile(entry: UserDirectoryEntry): Profile {
 }
 
 /**
- * Every active family member (small, family-scale list) — used to label
+ * Every active family member (small, family-scale list), in join order — used to label
  * cross-profile transfer counterparties and the combined-balance breakdown.
  * Backed by Dexie (`db.users`, kept fresh by src/db/sync/pull.ts's
  * pullUserDirectory), so it's available offline from whatever was last synced.
@@ -36,7 +37,7 @@ export const useProfilesStore = defineStore('profiles', () => {
       let first = true
       subscription = liveQuery(() => db.users.toArray()).subscribe({
         next: (entries) => {
-          all.value = entries.map(toProfile)
+          all.value = sortByJoinOrder(entries).map(toProfile)
           loaded.value = true
           if (first) {
             first = false

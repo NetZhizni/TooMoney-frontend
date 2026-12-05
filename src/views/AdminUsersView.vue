@@ -138,7 +138,6 @@
   .add-row {
     display: flex;
     gap: 8px;
-    margin-bottom: 8px;
   }
   /* Sits on the page background, so one fill step up (DESIGN.md §2). */
   .add-row input {
@@ -147,11 +146,11 @@
     background: var(--surface);
   }
   .field-error {
-    margin: 0 0 12px;
+    margin: 0;
   }
   .user-list {
     list-style: none;
-    margin: 12px 0 0;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;

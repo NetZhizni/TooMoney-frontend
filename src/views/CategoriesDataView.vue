@@ -466,11 +466,6 @@
 
 <style lang="scss" scoped>
   /* .empty-state, .archived-* and .fab-row/.fab are global (see DESIGN.md). */
-  .kind-toggle {
-    max-width: 260px;
-    margin: 0px auto;
-  }
-
   .grid {
     position: relative;
     display: grid;

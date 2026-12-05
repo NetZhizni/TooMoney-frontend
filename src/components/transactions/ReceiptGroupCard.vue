@@ -123,7 +123,6 @@ const itemCountLabel = computed(() =>
   background: var(--surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
-  margin-bottom: 6px;
   overflow: hidden;
 }
 

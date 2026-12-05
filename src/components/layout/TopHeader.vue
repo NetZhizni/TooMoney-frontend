@@ -7,7 +7,9 @@ import { useViewAsStore } from '../../stores/viewAs'
 import { useProfilesStore } from '../../stores/profiles'
 import { useLatestRun } from '../../composables/useLatestRun'
 import { useCountUp } from '../../composables/useCountUp'
+import { useVerticalSwipe, type SwipeDirection } from '../../composables/useVerticalSwipe'
 import { formatMoney } from '../../utils/format'
+import { stepViewAs, viewAsCycle } from '../../utils/viewAsCycle'
 import { t } from '../../i18n'
 import MdiIcon from '../common/MdiIcon.vue'
 import CurrencyPickerModal from './CurrencyPickerModal.vue'
@@ -41,6 +43,41 @@ const showCurrencyPicker = ref(false)
 const showSettings = ref(false)
 const showUserSwitcher = ref(false)
 
+// Swiping the avatar up/down steps through "View as" without opening the
+// switcher, as in Google's apps. The list reads top to bottom like the
+// switcher's (All, you, the others in join order), so swiping up brings in
+// the next one from below and swiping down the previous one from above:
+// from your own profile, a swipe down always lands on "All".
+const viewAsChoices = computed(() => (authStore.uid ? viewAsCycle(authStore.uid, profiles.all.map((p) => p.uid)) : []))
+// Which way the avatar slides when it changes: the swipe's direction, or a
+// plain cross-fade when the switch came from the switcher or the banner.
+const avatarSlide = ref<SwipeDirection | null>(null)
+const avatarKey = computed(() => viewAs.effectiveUid ?? 'all')
+
+function switchViewAsBySwipe(direction: SwipeDirection) {
+  const target = stepViewAs(viewAsChoices.value, viewAs.effectiveUid, direction === 'up' ? 1 : -1)
+  if (target === undefined) return // no one signed in: the avatar just springs back
+  avatarSlide.value = direction
+  if (target === null) viewAs.viewAll()
+  else viewAs.viewUser(target)
+  navigator.vibrate?.(10)
+}
+
+const {
+  offset: avatarDragOffset,
+  dragging: avatarDragging,
+  onPointerDown: onAvatarPointerDown,
+  onPointerMove: onAvatarPointerMove,
+  onPointerUp: onAvatarPointerUp,
+  onPointerCancel: onAvatarPointerCancel,
+  consumeClick: avatarClickWasDrag,
+} = useVerticalSwipe(switchViewAsBySwipe)
+
+function onAvatarClick() {
+  if (avatarClickWasDrag()) return
+  showUserSwitcher.value = true
+}
+
 const viewingLabel = computed(() => {
   if (viewAs.mode === 'all') return t('layout.header.viewingAll')
   if (viewAs.mode === 'user') return avatarProfile.value?.displayName ?? t('layout.header.viewingOther')
@@ -51,11 +88,28 @@ const viewingLabel = computed(() => {
 <template>
   <header class="top-header">
     <div class="header-row">
-      <button class="icon-btn avatar-btn" :aria-label="t('layout.header.switchUserAria')" @click="showUserSwitcher = true">
-        <MdiIcon v-if="viewAs.mode === 'all'" name="mdiAccountGroup" :size="22" />
-        <img v-else-if="avatarProfile?.photoURL" :src="avatarProfile.photoURL" class="avatar-img" alt="" />
-        <span v-else class="avatar-fallback" :style="{ background: avatarProfile?.color ?? 'var(--accent)' }">
-          {{ (avatarProfile?.displayName ?? '?').slice(0, 1) }}
+      <button
+        class="icon-btn avatar-btn"
+        :class="{ dragging: avatarDragging }"
+        :aria-label="t('layout.header.switchUserAria')"
+        @click="onAvatarClick"
+        @pointerdown="onAvatarPointerDown"
+        @pointermove="onAvatarPointerMove"
+        @pointerup="onAvatarPointerUp"
+        @pointercancel="onAvatarPointerCancel"
+      >
+        <span class="avatar-window">
+          <span class="avatar-track" :style="{ transform: `translateY(${avatarDragOffset}px)` }">
+            <Transition :name="avatarSlide ? `avatar-slide-${avatarSlide}` : 'avatar-fade'" @after-enter="avatarSlide = null">
+              <span :key="avatarKey" class="avatar-face">
+                <MdiIcon v-if="viewAs.mode === 'all'" name="mdiAccountGroup" :size="22" />
+                <img v-else-if="avatarProfile?.photoURL" :src="avatarProfile.photoURL" class="avatar-img" alt="" draggable="false" />
+                <span v-else class="avatar-fallback" :style="{ background: avatarProfile?.color ?? 'var(--accent)' }">
+                  {{ (avatarProfile?.displayName ?? '?').slice(0, 1) }}
+                </span>
+              </span>
+            </Transition>
+          </span>
         </span>
       </button>
       <button class="icon-btn" :aria-label="t('layout.header.settingsAria')" @click="showSettings = true">
@@ -116,8 +170,75 @@ const viewingLabel = computed(() => {
 }
 
 .avatar-btn {
+  position: relative;
   padding: 0;
   overflow: hidden;
+  /* The swipe gesture (useVerticalSwipe) owns vertical drags here: no page
+     scroll, no pull-to-refresh, no text selection or iOS image callout. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Once a press turns into a swipe, drop the pressed shrink so only the face moves. */
+.avatar-btn.dragging:active {
+  transform: none;
+}
+
+/* The circle is a window onto a vertical strip of faces: the track follows
+   the finger, and each face slides in or out of it as "View as" changes.
+   The window doesn't move, so its clip-path holds the circle still; it also
+   clips where Safari's overflow + border-radius misses transformed children. */
+.avatar-window {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(50%);
+}
+
+.avatar-track {
+  position: absolute;
+  inset: 0;
+  @include transition(transform, 0.2s, ease-out);
+}
+
+.avatar-btn.dragging .avatar-track {
+  transition: none;
+}
+
+.avatar-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-slide-up-enter-active,
+.avatar-slide-up-leave-active,
+.avatar-slide-down-enter-active,
+.avatar-slide-down-leave-active {
+  @include transition(transform, 0.24s, ease-out);
+}
+
+.avatar-slide-up-enter-from,
+.avatar-slide-down-leave-to {
+  transform: translateY(100%);
+}
+
+.avatar-slide-up-leave-to,
+.avatar-slide-down-enter-from {
+  transform: translateY(-100%);
+}
+
+.avatar-fade-enter-active,
+.avatar-fade-leave-active {
+  @include transition(opacity);
+}
+
+.avatar-fade-enter-from,
+.avatar-fade-leave-to {
+  opacity: 0;
 }
 
 .avatar-img {

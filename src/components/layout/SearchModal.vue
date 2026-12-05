@@ -100,53 +100,59 @@ function openResult(tx: Transaction) {
 
 <template>
   <Modal :open="open" :title="t('transactions.search.title')" @close="emit('close')">
-    <input
-      v-model="query"
-      type="text"
-      class="input search-input"
-      :placeholder="t('transactions.search.placeholder')"
-      autofocus
-    />
+    <div class="search">
+      <input
+        v-model="query"
+        type="text"
+        class="input search-input"
+        :placeholder="t('transactions.search.placeholder')"
+        autofocus
+      />
 
-    <p v-if="!query.trim()" class="empty">{{ t('transactions.search.hint') }}</p>
-    <p v-else-if="!results.length" class="empty">{{ t('transactions.search.noResults') }}</p>
+      <p v-if="!query.trim()" class="empty">{{ t('transactions.search.hint') }}</p>
+      <p v-else-if="!results.length" class="empty">{{ t('transactions.search.noResults') }}</p>
 
-    <div class="results">
-      <button
-        v-for="tx in results"
-        :key="tx.id"
-        class="row"
-        :class="{ 'row--static': readOnly }"
-        @click="!readOnly && openResult(tx)"
-      >
-        <div class="row-icon-wrap">
-          <IconCircle :icon="rowMeta(tx).icon" :color="rowMeta(tx).color" :square="rowMeta(tx).square" :size="44" />
-          <span v-if="rowMeta(tx).owner" class="owner-badge">
-            <OwnerAvatar :profile="rowMeta(tx).owner!" :size="18" />
+      <div v-else class="results">
+        <button
+          v-for="tx in results"
+          :key="tx.id"
+          class="row"
+          :class="{ 'row--static': readOnly }"
+          @click="!readOnly && openResult(tx)"
+        >
+          <div class="row-icon-wrap">
+            <IconCircle :icon="rowMeta(tx).icon" :color="rowMeta(tx).color" :square="rowMeta(tx).square" :size="44" />
+            <span v-if="rowMeta(tx).owner" class="owner-badge">
+              <OwnerAvatar :profile="rowMeta(tx).owner!" :size="18" />
+            </span>
+          </div>
+          <div class="row-text">
+            <span class="row-title"
+              ><OwnerAvatar v-if="rowMeta(tx).titlePerson" :profile="rowMeta(tx).titlePerson!" :size="18" inline />{{ rowMeta(tx).title }}</span
+            >
+            <span class="row-sub"
+              ><template v-if="rowMeta(tx).subPrefix">{{ rowMeta(tx).subPrefix }}: </template
+              ><OwnerAvatar v-if="rowMeta(tx).subPerson" :profile="rowMeta(tx).subPerson!" :size="16" inline />{{ rowMeta(tx).subtitle }} ·
+              {{ fullDateLabel(new Date(tx.date)) }}</span
+            >
+          </div>
+          <span class="row-amount" :class="rowMeta(tx).amountClass">
+            {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ formatMoney(tx.amount, tx.currency, { currencyDisplay: allAccounts.byId(tx.accountId)?.currencyDisplay }) }}
           </span>
-        </div>
-        <div class="row-text">
-          <span class="row-title"
-            ><OwnerAvatar v-if="rowMeta(tx).titlePerson" :profile="rowMeta(tx).titlePerson!" :size="18" inline />{{ rowMeta(tx).title }}</span
-          >
-          <span class="row-sub"
-            ><template v-if="rowMeta(tx).subPrefix">{{ rowMeta(tx).subPrefix }}: </template
-            ><OwnerAvatar v-if="rowMeta(tx).subPerson" :profile="rowMeta(tx).subPerson!" :size="16" inline />{{ rowMeta(tx).subtitle }} ·
-            {{ fullDateLabel(new Date(tx.date)) }}</span
-          >
-        </div>
-        <span class="row-amount" :class="rowMeta(tx).amountClass">
-          {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ formatMoney(tx.amount, tx.currency, { currencyDisplay: allAccounts.byId(tx.accountId)?.currencyDisplay }) }}
-        </span>
-      </button>
+        </button>
+      </div>
     </div>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .search-input {
   width: 100%;
-  margin-bottom: 12px;
 }
 
 .results {

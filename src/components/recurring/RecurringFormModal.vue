@@ -284,11 +284,7 @@ async function togglePause() {
 
 <template>
   <Modal :open="open" :title="isEdit ? t('recurring.form.editTitle') : t('recurring.form.newTitle')" wide @close="emit('close')">
-    <!-- Wrapped: Segmented renders two root nodes, so a class set on it never
-         gets this component's scoped-style attribute and its margin was lost. -->
-    <div class="type-toggle">
-      <Segmented :model-value="form.type" :options="typeOptions" @update:model-value="(v) => setType(v as TransactionType)" />
-    </div>
+    <Segmented class="type-toggle" :model-value="form.type" :options="typeOptions" @update:model-value="(v) => setType(v as TransactionType)" />
 
     <div class="op-header">
       <button

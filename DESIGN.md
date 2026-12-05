@@ -144,7 +144,14 @@ headers): `--fs-caption-sm`, `letter-spacing: 0.03em`, `--text-muted`.
 ## 4. Component stylings
 
 Class names are global unless marked otherwise. Components add only layout
-(margins, grid placement) on top of them.
+(gaps, grid placement) on top of them.
+
+**Spacing between siblings is the parent's `gap`**, not a child's
+`margin-bottom`: a margin inside a flex/grid container with a gap doubles it.
+The primitives here carry no outer margin, except the form system
+(`.field`, `FieldRow`, `.icon-preview`, `.hint`, `.field-error`), whose
+mixed rhythm (rows 6 apart, a hint 4 under its row and 10 above the next)
+still lives in margins.
 
 ### Buttons — `.btn` + one variant
 
@@ -204,7 +211,7 @@ templates all use the same row:
 ### Option rows (pickers)
 
 - `.option-row`: one choice in a picker sheet (currency, language, account, profile, generic options). `min-height: 44px`, padding 8px, gap 10px, `--radius-sm`, hover `--surface-2`.
-- `.option-row.selected`: `--accent-soft` fill **plus** a trailing 18px accent check icon.
+- `.option-row.selected`: `--accent-soft` fill **plus** a trailing 18px accent check icon. Exception: a row that ends in an amount (the "View as" switcher) uses the fill alone, so the selected row's amount stays in line with the others.
 - `.option-label` (`--fs-body` 600, one line) and `.option-sub` (`--fs-caption`, muted). An icon in an option row is 36px; a flag is 28px.
 - Group options under a `.group-label` eyebrow.
 
@@ -220,7 +227,7 @@ templates all use the same row:
 - Every popup is `Modal.vue`, with an `open` prop so its transitions play. It is a `--surface` sheet with `--radius-lg` and `--shadow-md`, max-width 480px, at most 90vh tall. The backdrop blurs (3px) instead of dimming.
 - The header is the sheet title (`--fs-headline`) plus a 32px close button, above a hairline.
 - **On phones and touch devices** (≤768px or coarse pointer) it is a bottom sheet with only the top corners rounded. On desktop it is a centered dialog.
-- **Detail sheet** (account or category): `.detail-head` (64px icon, `.detail-name` and `.detail-amount` in headline 700, `.detail-meta` caption), then a `.btn-row` with one primary and one secondary action, then `.btn-block` "Edit…", then `.sheet-section` blocks (each 20px above, with a hairline and a `.section-title`).
+- **Detail sheet** (account or category): a `.detail-top` stack (16px gap) of `.detail-head` (64px icon, `.detail-name` and `.detail-amount` in headline 700, `.detail-meta` caption) and a `.btn-stack` holding a `.btn-row` with one primary and one secondary action and the `.btn-block` "Edit…"; then `.sheet-section` blocks (each 20px above, with a hairline and a `.section-title`).
 - An edit form ends with `.btn-primary.btn-block` submit, then the `.danger-zone` (hairline, archive and delete).
 
 ### Feedback

@@ -48,57 +48,66 @@ function choose(code: string) {
 
 <template>
   <Modal :open="open" :title="title ?? t('currencyPicker.title')" :top="top" @close="emit('close')">
-    <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="input search" />
+    <div class="currency-picker">
+      <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="input search" />
 
-    <template v-if="favoriteList.length">
-      <p class="group-label">{{ t('currencyPicker.favorites') }}</p>
-      <div
-        v-for="c in favoriteList"
-        :key="c.code"
-        class="option-row"
-        :class="{ selected: c.code === selected }"
-        role="button"
-        tabindex="0"
-        @click="choose(c.code)"
-        @keydown.enter="choose(c.code)"
-      >
-        <button class="star" :aria-label="t('currencyPicker.removeFavorite')" @click.stop="favorites.toggle(c.code)">
-          <MdiIcon name="mdiStar" :size="18" color="var(--accent)" />
-        </button>
-        <span class="option-label">{{ currencyLabel(c.code) }}</span>
-        <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
+      <div class="currency-list">
+        <template v-if="favoriteList.length">
+          <p class="group-label">{{ t('currencyPicker.favorites') }}</p>
+          <div
+            v-for="c in favoriteList"
+            :key="c.code"
+            class="option-row"
+            :class="{ selected: c.code === selected }"
+            role="button"
+            tabindex="0"
+            @click="choose(c.code)"
+            @keydown.enter="choose(c.code)"
+          >
+            <button class="star" :aria-label="t('currencyPicker.removeFavorite')" @click.stop="favorites.toggle(c.code)">
+              <MdiIcon name="mdiStar" :size="18" color="var(--accent)" />
+            </button>
+            <span class="option-label">{{ currencyLabel(c.code) }}</span>
+            <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
+          </div>
+        </template>
+
+        <p class="group-label">{{ favoriteList.length ? t('currencyPicker.allCurrencies') : t('currencyPicker.currencies') }}</p>
+        <div
+          v-for="c in otherList"
+          :key="c.code"
+          class="option-row"
+          :class="{ selected: c.code === selected }"
+          role="button"
+          tabindex="0"
+          @click="choose(c.code)"
+          @keydown.enter="choose(c.code)"
+        >
+          <button class="star" :aria-label="t('currencyPicker.addFavorite')" @click.stop="favorites.toggle(c.code)">
+            <MdiIcon name="mdiStarOutline" :size="18" color="var(--text-muted)" />
+          </button>
+          <span class="option-label">{{ currencyLabel(c.code) }}</span>
+          <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
+        </div>
+        <p v-if="!filtered.length" class="empty">{{ t('currencyPicker.notFound') }}</p>
+
+        <p v-if="hint" class="hint footer-hint">{{ hint }}</p>
       </div>
-    </template>
-
-    <p class="group-label">{{ favoriteList.length ? t('currencyPicker.allCurrencies') : t('currencyPicker.currencies') }}</p>
-    <div
-      v-for="c in otherList"
-      :key="c.code"
-      class="option-row"
-      :class="{ selected: c.code === selected }"
-      role="button"
-      tabindex="0"
-      @click="choose(c.code)"
-      @keydown.enter="choose(c.code)"
-    >
-      <button class="star" :aria-label="t('currencyPicker.addFavorite')" @click.stop="favorites.toggle(c.code)">
-        <MdiIcon name="mdiStarOutline" :size="18" color="var(--text-muted)" />
-      </button>
-      <span class="option-label">{{ currencyLabel(c.code) }}</span>
-      <MdiIcon v-if="c.code === selected" name="mdiCheck" :size="18" color="var(--accent)" />
     </div>
-    <p v-if="!filtered.length" class="empty">{{ t('currencyPicker.notFound') }}</p>
-
-    <p v-if="hint" class="hint footer-hint">{{ hint }}</p>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
 /* .input, .group-label, .option-row / .option-label, .empty and .hint are
    global — see DESIGN.md. */
+/* The search box, then the list. */
+.currency-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .search {
   width: 100%;
-  margin-bottom: 8px;
 }
 
 .group-label:first-of-type {

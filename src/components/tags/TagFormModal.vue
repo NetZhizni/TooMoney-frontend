@@ -77,7 +77,11 @@ async function submit() {
   display: block;
   margin: -2px 2px 10px;
 }
+/* Its label right above the palette. */
 .color-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 4px 0 20px;
 }
 .section-label {
@@ -85,7 +89,6 @@ async function submit() {
   font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: 8px;
 }
 .danger-zone {
   flex-direction: column;

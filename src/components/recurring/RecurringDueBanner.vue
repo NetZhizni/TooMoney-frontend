@@ -36,7 +36,6 @@ const dueCount = computed(() => {
   align-items: center;
   gap: 8px;
   width: 100%;
-  margin-bottom: 10px;
   padding: 10px 12px;
   border: 1px solid var(--accent-line);
   border-radius: var(--radius-md);

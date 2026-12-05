@@ -55,34 +55,36 @@ async function createTag() {
 
 <template>
   <Modal :open="open" :title="t('tags.picker.title')" top @close="emit('close')">
-    <p v-if="!visibleTags.length" class="empty">{{ t('tags.picker.empty') }}</p>
-    <div v-else class="chip-grid">
-      <button
-        v-for="tg in visibleTags"
-        :key="tg.id"
-        type="button"
-        class="chip"
-        :class="{ selected: isSelected(tg.id) }"
-        :style="isSelected(tg.id) ? { background: tg.color, borderColor: tg.color } : undefined"
-        @click="toggle(tg.id)"
-      >
-        <MdiIcon v-if="isSelected(tg.id)" name="mdiCheck" :size="14" />
-        <span v-else class="chip-dot" :style="{ background: tg.color }" />
-        <span>{{ tg.name }}</span>
-      </button>
-    </div>
+    <div class="tag-picker">
+      <p v-if="!visibleTags.length" class="empty">{{ t('tags.picker.empty') }}</p>
+      <div v-else class="chip-grid">
+        <button
+          v-for="tg in visibleTags"
+          :key="tg.id"
+          type="button"
+          class="chip"
+          :class="{ selected: isSelected(tg.id) }"
+          :style="isSelected(tg.id) ? { background: tg.color, borderColor: tg.color } : undefined"
+          @click="toggle(tg.id)"
+        >
+          <MdiIcon v-if="isSelected(tg.id)" name="mdiCheck" :size="14" />
+          <span v-else class="chip-dot" :style="{ background: tg.color }" />
+          <span>{{ tg.name }}</span>
+        </button>
+      </div>
 
-    <div class="new-tag-row">
-      <input
-        v-model="newTagName"
-        type="text"
-        class="input new-tag-input"
-        :placeholder="t('tags.picker.newTagPlaceholder')"
-        @keyup.enter="createTag"
-      />
-      <button class="btn btn-secondary" :disabled="!newTagName.trim() || creating" @click="createTag">
-        {{ t('common.add') }}
-      </button>
+      <div class="new-tag-row">
+        <input
+          v-model="newTagName"
+          type="text"
+          class="input new-tag-input"
+          :placeholder="t('tags.picker.newTagPlaceholder')"
+          @keyup.enter="createTag"
+        />
+        <button class="btn btn-secondary" :disabled="!newTagName.trim() || creating" @click="createTag">
+          {{ t('common.add') }}
+        </button>
+      </div>
     </div>
   </Modal>
 </template>
@@ -90,8 +92,10 @@ async function createTag() {
 <style lang="scss" scoped>
 /* .empty, .chip (+ .selected) and .chip-grid are global — see DESIGN.md. The
    selected chip's fill is the tag's own color (inline style). */
-.chip-grid {
-  margin-bottom: 16px;
+.tag-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .chip-dot {

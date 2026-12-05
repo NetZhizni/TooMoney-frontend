@@ -122,7 +122,6 @@ useECharts(chartEl, option)
 .ring-title {
   font-size: var(--fs-footnote);
   color: var(--text-secondary);
-  margin-bottom: 2px;
 }
 
 .ring-amount-primary {

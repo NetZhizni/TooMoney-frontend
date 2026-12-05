@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useSlots, watch } from 'vue'
+import { computed, getCurrentInstance, ref, useSlots, watch } from 'vue'
 
 /**
  * Single-select segmented switch (theme, account type, expense/income kind,
@@ -26,6 +26,16 @@ const slots = useSlots()
 // used to land directly on the old plain `<div class="segmented …">`.
 defineOptions({ inheritAttrs: false })
 
+// A single-root component's root element also gets its parent's scoped-style
+// attribute, which is what lets a caller's scoped `.tabs { margin… }` reach
+// it. Vue skips that for multi-root components like this one, so every
+// caller's class landed here unstyled (margins, max-widths, backgrounds all
+// silently ignored). Forward the caller's scope attribute onto the switch by
+// hand — `vnode.scopeId` is the scope of the component whose template
+// created this <Segmented>, exactly what Vue would have used.
+const parentScopeId = getCurrentInstance()?.vnode.scopeId
+const scopeAttr = parentScopeId ? { [parentScopeId]: '' } : {}
+
 const activeIndex = computed(() => props.options.findIndex((o) => o.value === props.modelValue))
 
 function select(opt: SegmentedOption) {
@@ -48,7 +58,7 @@ watch(activeIndex, (idx, prevIdx) => {
 </script>
 
 <template>
-  <div class="segmented-control" v-bind="$attrs">
+  <div class="segmented-control" v-bind="{ ...$attrs, ...scopeAttr }">
     <div v-if="activeIndex >= 0" class="segmented-control-thumb" :style="{ transform: `translateX(${activeIndex * 100}%)`, width: `calc((100% - var(--segmented-pad) * 2) / ${options.length})` }" />
     <button
       v-for="opt in options"

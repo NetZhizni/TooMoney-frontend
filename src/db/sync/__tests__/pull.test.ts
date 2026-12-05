@@ -5,7 +5,7 @@ vi.mock('../../../config/serverConfig', () => ({ hasConfiguredServer: () => true
 
 import http from '../../../api/http'
 import { db } from '../../schema'
-import { clearPullCache, noteAcked, PAGE_SIZE, pullEntity, pullMany } from '../pull'
+import { clearPullCache, noteAcked, PAGE_SIZE, pullEntity, pullMany, pullUserDirectory } from '../pull'
 import { serverNow } from '../clock'
 
 const api = http as unknown as { get: Mock; post: Mock; delete: Mock }
@@ -119,5 +119,18 @@ describe('pullEntity', () => {
     expect(await db.syncCursors.get('accounts:all')).toMatchObject({ since: 1_000 })
     const [, config] = api.get.mock.calls[1] as [string, { params: Record<string, unknown> }]
     expect(config.params).toMatchObject({ scope: 'all', limit: PAGE_SIZE, after: 'a1' })
+  })
+})
+
+describe('pullUserDirectory', () => {
+  test('keeps the server’s join order, which Dexie’s id order would lose', async () => {
+    const member = (id: string) => ({ id, displayName: id, photoUrl: null, color: '#000000' })
+    api.get.mockResolvedValueOnce({ data: [member('zed-owner'), member('amy'), member('mia')] })
+
+    await pullUserDirectory()
+
+    const rows = await db.users.toArray()
+    expect(rows.map((u) => u.id)).toEqual(['amy', 'mia', 'zed-owner'])
+    expect(Object.fromEntries(rows.map((u) => [u.id, u.joinOrder]))).toEqual({ 'zed-owner': 0, amy: 1, mia: 2 })
   })
 })

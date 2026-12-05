@@ -382,7 +382,7 @@ async function quickApply(amount: number) {
 </script>
 
 <template>
-  <div class="metric-row plan-summary">
+  <div class="metric-row">
     <div class="metric">
       <span class="metric-label">{{ t('categories.income') }}</span>
       <span class="metric-value good">{{ formatMoney(incomePlannedTotal, settings.baseCurrency) }}</span>
@@ -403,57 +403,59 @@ async function quickApply(amount: number) {
     :options="kindOptions"
     @update:model-value="(v) => (kind = v as CategoryKind)"
   >
-    <button v-if="!readOnly && canCopyFromPrevious" class="copy-banner" :disabled="copying" @click="copyFromPrevious">
-      <MdiIcon name="mdiContentCopy" :size="16" />
-      {{ copying ? t('budget.copying') : t('budget.copyFromPrevious', { month: previousMonthLabel }) }}
-    </button>
-    <p v-else-if="copyResult" class="copy-result">{{ t('budget.copied', { count: copyResult.count, month: copyResult.month }) }}</p>
+    <div class="budget-panel">
+      <button v-if="!readOnly && canCopyFromPrevious" class="copy-banner" :disabled="copying" @click="copyFromPrevious">
+        <MdiIcon name="mdiContentCopy" :size="16" />
+        {{ copying ? t('budget.copying') : t('budget.copyFromPrevious', { month: previousMonthLabel }) }}
+      </button>
+      <p v-else-if="copyResult" class="copy-result">{{ t('budget.copied', { count: copyResult.count, month: copyResult.month }) }}</p>
 
-    <div class="section-header" :class="activeSection.kind">
-      <div class="section-header-main">
-        <span class="section-header-title">{{ t(activeSection.kind === 'expense' ? 'categories.expense' : 'categories.income') }}</span>
-        <span class="section-subtitle">
-          {{ t(activeSection.kind === 'expense' ? 'budget.spentLine' : 'budget.receivedLine', { amount: formatMoney(activeSection.actualTotal, settings.baseCurrency) }) }}
-        </span>
-      </div>
-      <div class="section-header-aside">
-        <span class="section-remaining" :class="{ bad: activeSection.remainingBad }">{{ formatMoney(activeSection.remaining, settings.baseCurrency) }}</span>
-        <span class="section-caption">{{ t('budget.ofTotal', { amount: formatMoney(activeSection.plannedTotal, settings.baseCurrency) }) }}</span>
-      </div>
-    </div>
-
-    <p v-if="!activeSection.categories.length" class="empty">{{ t('transactions.picker.noCategories') }}</p>
-
-    <ul v-else class="budget-rows">
-      <li
-        v-for="c in activeSection.categories"
-        :key="c.id"
-        class="budget-row"
-        :class="{ 'budget-row--static': readOnly || !editMonthKey }"
-        @click="!readOnly && editMonthKey && openEntry(c)"
-      >
-        <CategoryBudgetIcon :icon="c.icon" :color="c.color" :pct="pctFor(c.id)" :size="44" />
-        <div class="row-text">
-          <span class="row-title">{{ c.name }}</span>
-          <span class="row-sub">{{ formatMoney(rolledTotals[c.id] ?? 0, settings.baseCurrency) }}</span>
-          <span v-if="isAll && membersFor(c.id).length" class="row-sub">
-            {{ membersFor(c.id).map((m) => `${m.name}: ${formatMoney(m.amount, settings.baseCurrency)}`).join(' · ') }}
+      <div class="section-header" :class="activeSection.kind">
+        <div class="section-header-main">
+          <span class="section-header-title">{{ t(activeSection.kind === 'expense' ? 'categories.expense' : 'categories.income') }}</span>
+          <span class="section-subtitle">
+            {{ t(activeSection.kind === 'expense' ? 'budget.spentLine' : 'budget.receivedLine', { amount: formatMoney(activeSection.actualTotal, settings.baseCurrency) }) }}
           </span>
         </div>
-        <div class="row-amount-col">
-          <template v-if="displayBudgetAmount(c.id) > 0">
-            <span class="row-amount" :class="isBad(c) ? 'bad' : 'good'">
-              {{ formatMoney(remainingOf(c.id), settings.baseCurrency) }}
-            </span>
-            <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(displayBudgetAmount(c.id), settings.baseCurrency) }) }}</span>
-          </template>
-          <template v-else>
-            <span class="row-amount muted">—</span>
-            <span class="row-caption">{{ !readOnly && editMonthKey ? t('budget.setAmount') : '—' }}</span>
-          </template>
+        <div class="section-header-aside">
+          <span class="section-remaining" :class="{ bad: activeSection.remainingBad }">{{ formatMoney(activeSection.remaining, settings.baseCurrency) }}</span>
+          <span class="section-caption">{{ t('budget.ofTotal', { amount: formatMoney(activeSection.plannedTotal, settings.baseCurrency) }) }}</span>
         </div>
-      </li>
-    </ul>
+      </div>
+
+      <p v-if="!activeSection.categories.length" class="empty">{{ t('transactions.picker.noCategories') }}</p>
+
+      <ul v-else class="budget-rows">
+        <li
+          v-for="c in activeSection.categories"
+          :key="c.id"
+          class="budget-row"
+          :class="{ 'budget-row--static': readOnly || !editMonthKey }"
+          @click="!readOnly && editMonthKey && openEntry(c)"
+        >
+          <CategoryBudgetIcon :icon="c.icon" :color="c.color" :pct="pctFor(c.id)" :size="44" />
+          <div class="row-text">
+            <span class="row-title">{{ c.name }}</span>
+            <span class="row-sub">{{ formatMoney(rolledTotals[c.id] ?? 0, settings.baseCurrency) }}</span>
+            <span v-if="isAll && membersFor(c.id).length" class="row-sub">
+              {{ membersFor(c.id).map((m) => `${m.name}: ${formatMoney(m.amount, settings.baseCurrency)}`).join(' · ') }}
+            </span>
+          </div>
+          <div class="row-amount-col">
+            <template v-if="displayBudgetAmount(c.id) > 0">
+              <span class="row-amount" :class="isBad(c) ? 'bad' : 'good'">
+                {{ formatMoney(remainingOf(c.id), settings.baseCurrency) }}
+              </span>
+              <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(displayBudgetAmount(c.id), settings.baseCurrency) }) }}</span>
+            </template>
+            <template v-else>
+              <span class="row-amount muted">—</span>
+              <span class="row-caption">{{ !readOnly && editMonthKey ? t('budget.setAmount') : '—' }}</span>
+            </template>
+          </div>
+        </li>
+      </ul>
+    </div>
   </Segmented>
 
   <AmountEntryModal
@@ -484,10 +486,6 @@ async function quickApply(amount: number) {
 <style lang="scss" scoped>
 /* .metric*, .row-text / .row-title / .row-sub / .row-amount*, .empty and the
    quick-pick tiles (.quick-*) are global — see DESIGN.md. */
-.plan-summary {
-  margin-bottom: 16px;
-}
-
 .good {
   color: var(--income);
 }
@@ -496,9 +494,11 @@ async function quickApply(amount: number) {
   color: var(--expense);
 }
 
-.kind-toggle {
-  max-width: 260px;
-  margin: 0 auto 16px;
+/* The kind panel's blocks, as far apart as the page's own (DESIGN.md: 10). */
+.budget-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .copy-banner {
@@ -514,7 +514,6 @@ async function quickApply(amount: number) {
   font-weight: 600;
   border-radius: var(--radius-md);
   padding: 10px 14px;
-  margin-bottom: 14px;
   cursor: pointer;
   @include transition();
 }
@@ -528,7 +527,7 @@ async function quickApply(amount: number) {
   text-align: center;
   font-size: var(--fs-caption);
   color: var(--text-muted);
-  margin: 0 0 14px;
+  margin: 0;
 }
 
 .section-header {
@@ -538,7 +537,6 @@ async function quickApply(amount: number) {
   gap: 12px;
   border-radius: var(--radius-md);
   padding: 14px 16px;
-  margin-bottom: 8px;
 }
 
 .section-header.expense {
