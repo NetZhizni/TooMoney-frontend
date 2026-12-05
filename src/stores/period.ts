@@ -37,6 +37,43 @@ function addDays(ts: number, days: number): number {
   return d.getTime()
 }
 
+/**
+ * Bounds of the calendar period right before the given one — exactly what
+ * `prev()` would show (previous day/week/month/year), or `null` for 'all'.
+ * Not "the same number of ms earlier": months differ in length (31 days before
+ * 1 Oct is 31 Aug, not 1 Sep) and DST days are 23/25 h long, so a fixed-span
+ * shift drags a neighbouring day into the comparison.
+ */
+export function previousPeriodRange(
+  granularity: PeriodGranularity,
+  year: number,
+  month: number,
+  anchor: number,
+): { start: number; end: number } | null {
+  switch (granularity) {
+    case 'day': {
+      const a = addDays(anchor, -1)
+      return { start: startOfDay(a), end: endOfDay(a) }
+    }
+    case 'week': {
+      const a = addDays(anchor, -7)
+      return { start: startOfWeek(a), end: endOfWeek(a) }
+    }
+    case 'month': {
+      const y = month === 0 ? year - 1 : year
+      const m = month === 0 ? 11 : month - 1
+      return { start: startOfMonth(y, m), end: endOfMonth(y, m) }
+    }
+    case 'year':
+      return {
+        start: new Date(year - 1, 0, 1, 0, 0, 0, 0).getTime(),
+        end: new Date(year - 1, 11, 31, 23, 59, 59, 999).getTime(),
+      }
+    case 'all':
+      return null
+  }
+}
+
 export const usePeriodStore = defineStore('period', () => {
   const now = new Date()
   const year = ref(now.getFullYear())
@@ -73,6 +110,9 @@ export const usePeriodStore = defineStore('period', () => {
         return Number.POSITIVE_INFINITY
     }
   })
+
+  /** The period `prev()` would switch to — see previousPeriodRange. */
+  const previousRange = computed(() => previousPeriodRange(granularity.value, year.value, month.value, anchor.value))
 
   function next() {
     switch (granularity.value) {
@@ -212,6 +252,7 @@ export const usePeriodStore = defineStore('period', () => {
     granularity,
     start,
     end,
+    previousRange,
     next,
     prev,
     set,

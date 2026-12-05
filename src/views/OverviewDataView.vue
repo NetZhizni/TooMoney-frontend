@@ -126,14 +126,13 @@ function expenseIncomeOf(list: Transaction[]): { expense: number; income: number
   return { expense, income }
 }
 
-// Net balance of the period immediately preceding the current one (same
-// length, ending right before it starts) — powers the "vs previous period"
-// delta on the balance block. Meaningless for "all time" (nothing precedes it).
+// Net balance of the previous calendar period (the one the "‹" chevron would
+// show — see period.previousRange) — powers the "vs previous period" delta on
+// the balance block. Meaningless for "all time" (nothing precedes it).
 const previousNetBalance = computed(() => {
-  if (period.granularity === 'all') return null
-  const span = period.end - period.start + 1
-  const prevList = transactions.forPeriod(period.start - span, period.start - 1)
-  const { expense, income } = expenseIncomeOf(prevList)
+  const range = period.previousRange
+  if (!range) return null
+  const { expense, income } = expenseIncomeOf(transactions.forPeriod(range.start, range.end))
   return income - expense
 })
 
