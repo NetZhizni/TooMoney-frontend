@@ -20,7 +20,6 @@ import { compressImageToBase64 } from '../../utils/imageCompress'
 import { scanReceipt, type ScannedOperation } from '../../api/receipts'
 import { dateKey, formatMoney, fullDateLabel } from '../../utils/format'
 import { newId } from '../../utils/id'
-import { accountGroupLabel } from '../../utils/accountLabel'
 import { duplicatePresetFrom, type TransactionDuplicatePreset } from '../../utils/transactionDuplicate'
 import { t } from '../../i18n'
 import type { AccountPickerItem } from '../../types/pickerItems'
@@ -285,7 +284,7 @@ const accountPickerItems = computed<AccountPickerItem[]>(() => {
     currency: a.currency,
     currencyDisplay: a.currencyDisplay,
     balance: accounts.balanceOf(a),
-    group: accountGroupLabel(a),
+    type: a.type,
   }))
   const cur = selectedAccount.value?.currency
   return cur ? list.filter((i) => i.currency === cur) : list

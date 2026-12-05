@@ -25,7 +25,7 @@ import { useAllReceiptsStore } from '../../stores/allReceipts'
 import { convertAmount } from '../../db/exchangeRates'
 import { advance } from '../../db/recurring'
 import { dateFromKey, dateKey, endOfDay, formatMoney, fullDateLabel } from '../../utils/format'
-import { resolveAccountLabel, accountGroupLabel } from '../../utils/accountLabel'
+import { resolveAccountLabel } from '../../utils/accountLabel'
 import { resolveCategoryCurrency } from '../../utils/currencies'
 import { recentCategorySideCurrencies, recordedCategorySideCurrency } from '../../utils/transactionAmounts'
 import { currencyChoices } from '../../utils/currencies'
@@ -177,7 +177,7 @@ const transferDestinations = computed<AccountPickerItem[]>(() => {
       currency: a.currency,
       currencyDisplay: a.currencyDisplay,
       balance: accounts.balanceOf(a),
-      group: accountGroupLabel(a),
+      type: a.type,
     }))
   const foreign = allAccountsStore.all
     .filter((a) => a.ownerId !== authStore.uid && !a.archived)
@@ -188,13 +188,14 @@ const transferDestinations = computed<AccountPickerItem[]>(() => {
       color: a.color,
       currency: a.currency,
       currencyDisplay: a.currencyDisplay,
-      group: profilesStore.byId(a.ownerId)?.displayName ?? t('transactions.picker.otherProfile'),
+      type: a.type,
+      ownerId: a.ownerId,
     }))
   return [...own, ...foreign]
 })
 
 // Own accounts as "З рахунку" picker rows — every account type mixed
-// together, grouped by AccountPickerModal itself (Рахунки / Заощадження).
+// together, grouped by AccountPickerModal itself (by type, as on Рахунки).
 const fromPickerItems = computed<AccountPickerItem[]>(() =>
   accounts.active.map((a) => ({
     id: a.id,
@@ -204,7 +205,7 @@ const fromPickerItems = computed<AccountPickerItem[]>(() =>
     currency: a.currency,
     currencyDisplay: a.currencyDisplay,
     balance: accounts.balanceOf(a),
-    group: accountGroupLabel(a),
+    type: a.type,
   })),
 )
 
@@ -808,13 +809,15 @@ function handleDuplicate() {
     </div>
 
     <template v-else>
-    <Segmented
-      v-if="!lockedByReceipt"
-      class="type-toggle"
-      :model-value="form.type"
-      :options="typeSegmentOptions"
-      @update:model-value="(v) => setType(v as TransactionType)"
-    />
+    <!-- Wrapped: Segmented renders two root nodes, so a class set on it never
+         gets this component's scoped-style attribute and its margin was lost. -->
+    <div v-if="!lockedByReceipt" class="type-toggle">
+      <Segmented
+        :model-value="form.type"
+        :options="typeSegmentOptions"
+        @update:model-value="(v) => setType(v as TransactionType)"
+      />
+    </div>
 
     <div v-if="lockedByReceipt" class="receipt-lock-hint">
       <MdiIcon name="mdiReceiptTextOutline" :size="14" color="var(--text-muted)" />

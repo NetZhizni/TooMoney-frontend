@@ -17,10 +17,8 @@ import { useTagsStore } from '../../stores/tags'
 import { useTransactionsStore } from '../../stores/transactions'
 import { useTemplatesStore } from '../../stores/templates'
 import { useSettingsStore } from '../../stores/settings'
-import { useProfilesStore } from '../../stores/profiles'
 import { useAuthStore } from '../../stores/auth'
 import { isFinished, scheduledNext } from '../../db/recurring'
-import { accountGroupLabel } from '../../utils/accountLabel'
 import { resolveCategoryCurrency } from '../../utils/currencies'
 import { dateFromKey, dateKey, endOfDay, formatMoney, fullDateLabel } from '../../utils/format'
 import { t } from '../../i18n'
@@ -42,7 +40,6 @@ const tagsStore = useTagsStore()
 const transactions = useTransactionsStore()
 const templates = useTemplatesStore()
 const settings = useSettingsStore()
-const profiles = useProfilesStore()
 const authStore = useAuthStore()
 
 const isEdit = computed(() => !!props.template)
@@ -127,7 +124,7 @@ const fromItems = computed<AccountPickerItem[]>(() =>
     currency: a.currency,
     currencyDisplay: a.currencyDisplay,
     balance: accounts.balanceOf(a),
-    group: accountGroupLabel(a),
+    type: a.type,
   })),
 )
 
@@ -142,7 +139,7 @@ const toItems = computed<AccountPickerItem[]>(() => [
       currency: a.currency,
       currencyDisplay: a.currencyDisplay,
       balance: accounts.balanceOf(a),
-      group: accountGroupLabel(a),
+      type: a.type,
     })),
   ...allAccounts.all
     .filter((a) => a.ownerId !== authStore.uid && !a.archived)
@@ -153,7 +150,8 @@ const toItems = computed<AccountPickerItem[]>(() => [
       color: a.color,
       currency: a.currency,
       currencyDisplay: a.currencyDisplay,
-      group: profiles.byId(a.ownerId)?.displayName ?? t('transactions.picker.otherProfile'),
+      type: a.type,
+      ownerId: a.ownerId,
     })),
 ])
 
@@ -286,7 +284,11 @@ async function togglePause() {
 
 <template>
   <Modal :open="open" :title="isEdit ? t('recurring.form.editTitle') : t('recurring.form.newTitle')" wide @close="emit('close')">
-    <Segmented class="type-toggle" :model-value="form.type" :options="typeOptions" @update:model-value="(v) => setType(v as TransactionType)" />
+    <!-- Wrapped: Segmented renders two root nodes, so a class set on it never
+         gets this component's scoped-style attribute and its margin was lost. -->
+    <div class="type-toggle">
+      <Segmented :model-value="form.type" :options="typeOptions" @update:model-value="(v) => setType(v as TransactionType)" />
+    </div>
 
     <div class="op-header">
       <button

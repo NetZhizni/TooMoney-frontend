@@ -6,12 +6,13 @@ import type { MessageKey } from '../i18n'
  * Single source of truth for the "Regular / Savings / Loan" account
  * type switcher — used by the accounts tab list, the create/edit form, and
  * anywhere an account's type needs an icon/color default. Order here is the
- * canonical display order everywhere this type appears.
+ * canonical display order everywhere this type appears. `groupLabelKey` is
+ * the plural heading an account picker lists accounts of this type under.
  */
-export const ACCOUNT_TYPE_OPTIONS: Array<{ value: AccountType; labelKey: MessageKey; icon: string; color: string }> = [
-  { value: 'regular', labelKey: 'accounts.type.regular', icon: 'mdiWalletOutline', color: '#2a78d6' },
-  { value: 'savings', labelKey: 'accounts.type.savings', icon: 'mdiPiggyBankOutline', color: '#1baf7a' },
-  { value: 'loan', labelKey: 'accounts.type.loan', icon: 'mdiHandshakeOutline', color: '#eda100' },
+export const ACCOUNT_TYPE_OPTIONS: Array<{ value: AccountType; labelKey: MessageKey; groupLabelKey: MessageKey; icon: string; color: string }> = [
+  { value: 'regular', labelKey: 'accounts.type.regular', groupLabelKey: 'transactions.picker.groupAccounts', icon: 'mdiWalletOutline', color: '#2a78d6' },
+  { value: 'savings', labelKey: 'accounts.type.savings', groupLabelKey: 'transactions.picker.groupSavings', icon: 'mdiPiggyBankOutline', color: '#1baf7a' },
+  { value: 'loan', labelKey: 'accounts.type.loan', groupLabelKey: 'transactions.picker.groupLoans', icon: 'mdiHandshakeOutline', color: '#eda100' },
 ]
 
 /** Default icon/color assigned to a new account when its type is picked. */

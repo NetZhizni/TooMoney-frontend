@@ -15,7 +15,6 @@ import { useAccountsStore } from '../../stores/accounts'
 import { useSettingsStore } from '../../stores/settings'
 import { usePopupsStore } from '../../stores/popups'
 import { ACCOUNT_TYPE_OPTIONS, ACCOUNT_TYPE_DEFAULTS } from '../../utils/accountTypes'
-import { accountGroupLabel } from '../../utils/accountLabel'
 import { dateFromKey, dateKey, endOfDay, formatMoney, formatMoneyAs, fullDateLabel, getNumberFormatSetting, type CurrencyDisplayStyle } from '../../utils/format'
 import { t } from '../../i18n'
 import type { Account, AccountType } from '../../types/models'
@@ -102,7 +101,7 @@ const mergeCandidates = computed<AccountPickerItem[]>(() =>
       currency: a.currency,
       currencyDisplay: a.currencyDisplay,
       balance: accounts.balanceOf(a),
-      group: accountGroupLabel(a),
+      type: a.type,
     })),
 )
 const mergeError = ref('')

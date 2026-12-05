@@ -10,8 +10,8 @@ import { useCategoriesStore } from '../../stores/categories'
 import { useViewAsStore } from '../../stores/viewAs'
 import { usePopupsStore } from '../../stores/popups'
 import { formatMoney, fullDateLabel } from '../../utils/format'
-import { resolveAccountLabel } from '../../utils/accountLabel'
-import { TRANSFER_CATEGORY_COLOR } from '../../utils/transferAnalytics'
+import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../../utils/transferAnalytics'
+import { transferRowParts } from '../../utils/transferRow'
 import { t } from '../../i18n'
 import type { Profile, Transaction } from '../../types/models'
 
@@ -38,24 +38,25 @@ watch(
 
 function rowMeta(tx: Transaction) {
   if (tx.type === 'transfer') {
-    const from = resolveAccountLabel(tx.accountId, viewAs.effectiveUid, allAccounts.all, profiles.all)
-    const to = resolveAccountLabel(tx.toAccountId, viewAs.effectiveUid, allAccounts.all, profiles.all)
-    // Shown with the source account's own icon/color, styled the same
-    // (square) way as on the Accounts tab — falls back to the generic swap
-    // icon only if the source account can no longer be resolved.
-    const fromAccount = allAccounts.byId(tx.accountId)
+    // Same layout as on the operations list — see OperationsDataView.vue's
+    // rowMeta and utils/transferRow.ts.
+    const parts = transferRowParts(tx, viewAs.effectiveUid, allAccounts.byId, profiles.byId)
+    const titleAccount = parts.title.account
+    const subPrefix = t(parts.subRole === 'from' ? 'transactions.form.fromAccount' : 'transactions.form.toAccount')
+    // The people are shown as avatars only, but stay findable by name.
+    const people = [parts.title.person, parts.sub.person, parts.sender].map((p) => p?.displayName ?? '').join(' ')
     return {
-      icon: fromAccount?.icon ?? 'mdiSwapHorizontal',
-      color: fromAccount?.color ?? TRANSFER_CATEGORY_COLOR,
+      icon: titleAccount?.icon ?? TRANSFER_CATEGORY_ICON,
+      color: titleAccount?.color ?? TRANSFER_CATEGORY_COLOR,
       square: true,
-      title: t('transactions.search.transferTitle'),
-      subtitle: `${from} → ${to}`,
+      title: titleAccount?.name ?? '?',
+      titlePerson: parts.title.person,
+      subPrefix,
+      subtitle: parts.sub.account?.name ?? '?',
+      subPerson: parts.sub.person,
       amountClass: 'transfer',
-      searchable: `${t('transactions.search.transferTitle').toLowerCase()} ${from} ${to} ${tx.note ?? ''}`,
-      // Both endpoints (possibly two different people) are already spelled
-      // out above — a single corner badge would misattribute a cross-profile
-      // transfer to whichever owner happened to be picked.
-      owner: null as Profile | null,
+      searchable: `${t('transactions.search.transferTitle').toLowerCase()} ${titleAccount?.name ?? ''} ${parts.sub.account?.name ?? ''} ${people} ${tx.note ?? ''}`,
+      owner: parts.sender,
     }
   }
   const category = categories.byId(tx.categoryId)
@@ -67,7 +68,10 @@ function rowMeta(tx: Transaction) {
     color: sub?.color ?? category?.color ?? '#9a9a9e',
     square: false,
     title,
+    titlePerson: null as Profile | null,
+    subPrefix: '',
     subtitle: account?.name ?? '',
+    subPerson: null as Profile | null,
     amountClass: tx.type === 'expense' ? 'expense' : 'income',
     searchable: `${category?.name ?? ''} ${sub?.name ?? ''} ${account?.name ?? ''} ${tx.note ?? ''}`,
     // "All" mode mixes every family member's operations in this list —
@@ -122,8 +126,14 @@ function openResult(tx: Transaction) {
           </span>
         </div>
         <div class="row-text">
-          <span class="row-title">{{ rowMeta(tx).title }}</span>
-          <span class="row-sub">{{ rowMeta(tx).subtitle }} · {{ fullDateLabel(new Date(tx.date)) }}</span>
+          <span class="row-title"
+            ><OwnerAvatar v-if="rowMeta(tx).titlePerson" :profile="rowMeta(tx).titlePerson!" :size="18" inline />{{ rowMeta(tx).title }}</span
+          >
+          <span class="row-sub"
+            ><template v-if="rowMeta(tx).subPrefix">{{ rowMeta(tx).subPrefix }}: </template
+            ><OwnerAvatar v-if="rowMeta(tx).subPerson" :profile="rowMeta(tx).subPerson!" :size="16" inline />{{ rowMeta(tx).subtitle }} ·
+            {{ fullDateLabel(new Date(tx.date)) }}</span
+          >
         </div>
         <span class="row-amount" :class="rowMeta(tx).amountClass">
           {{ tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '' }}{{ formatMoney(tx.amount, tx.currency, { currencyDisplay: allAccounts.byId(tx.accountId)?.currencyDisplay }) }}

@@ -26,10 +26,10 @@
   import RecurringDueBanner from '../components/recurring/RecurringDueBanner.vue'
   import { useReceiptsStore } from '../stores/receipts'
   import { formatMoney, dayHeader, type CurrencyDisplayStyle } from '../utils/format'
-  import { resolveAccountLabel } from '../utils/accountLabel'
   import { resolveCategoryCurrency } from '../utils/currencies'
   import { nativeSignedAmount, signedAmountInCurrency, toAmountCurrency } from '../utils/transactionAmounts'
-  import { TRANSFER_CATEGORY_COLOR } from '../utils/transferAnalytics'
+  import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../utils/transferAnalytics'
+  import { transferRowParts } from '../utils/transferRow'
   import { isMergeable as isMergeableTx } from '../utils/receiptMerge'
   import { t } from '../i18n'
   import type { Profile, Transaction } from '../types/models'
@@ -291,33 +291,23 @@
 
   function rowMeta(tx: Transaction) {
     if (tx.type === 'transfer') {
-      const from = resolveAccountLabel(
-        tx.accountId,
-        viewAs.effectiveUid,
-        allAccounts.all,
-        profiles.all,
-      )
-      const to = resolveAccountLabel(
-        tx.toAccountId,
-        viewAs.effectiveUid,
-        allAccounts.all,
-        profiles.all,
-      )
-      // Shown with the source account's own icon/color, styled the same
-      // (square) way as on the Accounts tab — falls back to the generic swap
-      // icon only if the source account can no longer be resolved.
-      const fromAccount = allAccounts.byId(tx.accountId)
+      // Laid out like an expense/income row (see utils/transferRow.ts): the
+      // counterparty account as icon + title, our own side in the sub-line,
+      // the sender as the corner badge in "all" mode. Another member is shown
+      // by their avatar in front of their account's name, not by name.
+      const parts = transferRowParts(tx, viewAs.effectiveUid, allAccounts.byId, profiles.byId)
+      const titleAccount = parts.title.account
       return {
-        icon: fromAccount?.icon ?? 'mdiSwapHorizontal',
-        color: fromAccount?.color ?? TRANSFER_CATEGORY_COLOR,
+        icon: titleAccount?.icon ?? TRANSFER_CATEGORY_ICON,
+        color: titleAccount?.color ?? TRANSFER_CATEGORY_COLOR,
         square: true,
-        title: t('transactions.form.typeTransfer'),
-        subtitle: `${from} → ${to}`,
+        title: titleAccount?.name ?? '?',
+        titlePerson: parts.title.person,
+        subPrefix: t(parts.subRole === 'from' ? 'transactions.form.fromAccount' : 'transactions.form.toAccount'),
+        subtitle: parts.sub.account?.name ?? '?',
+        subPerson: parts.sub.person,
         amountClass: 'transfer',
-        // Both endpoints (possibly two different people) are already spelled
-        // out in the subtitle above — a single corner badge would misattribute
-        // a cross-profile transfer to whichever owner happened to be picked.
-        owner: null as Profile | null,
+        owner: parts.sender,
       }
     }
     const category = categories.byId(tx.categoryId)
@@ -329,7 +319,10 @@
       color: sub?.color ?? category?.color ?? '#9a9a9e',
       square: false,
       title,
+      titlePerson: null as Profile | null,
+      subPrefix: '',
       subtitle: account?.name ?? '',
+      subPerson: null as Profile | null,
       amountClass: tx.type === 'expense' ? 'expense' : 'income',
       // "All" mode mixes every family member's operations in one list — badge
       // whose it is. Outside that mode there's only ever one owner in view, so
@@ -777,8 +770,23 @@
             </span>
           </div>
           <div class="row-text">
-            <span class="row-title">{{ rowMeta(row.tx).title }}</span>
-            <span class="row-sub">{{ rowMeta(row.tx).subtitle }}</span>
+            <span class="row-title"
+              ><OwnerAvatar
+                v-if="rowMeta(row.tx).titlePerson"
+                :profile="rowMeta(row.tx).titlePerson!"
+                :size="18"
+                inline
+              />{{ rowMeta(row.tx).title }}</span
+            >
+            <span class="row-sub"
+              ><template v-if="rowMeta(row.tx).subPrefix">{{ rowMeta(row.tx).subPrefix }}: </template
+              ><OwnerAvatar
+                v-if="rowMeta(row.tx).subPerson"
+                :profile="rowMeta(row.tx).subPerson!"
+                :size="16"
+                inline
+              />{{ rowMeta(row.tx).subtitle }}</span
+            >
             <span
               v-if="row.tx.note"
               class="row-note"

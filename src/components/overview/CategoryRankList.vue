@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import IconCircle from '../common/IconCircle.vue'
+import MdiIcon from '../common/MdiIcon.vue'
 import { formatMoney } from '../../utils/format'
 import { t } from '../../i18n'
 
@@ -10,33 +11,93 @@ export interface RankRow {
   icon: string
   color: string
   amount: number
+  // A category's subcategories, for the chevron that unfolds them under it.
+  children?: RankRow[]
+  // Shown but not tappable (a category's operations filed under no subcategory).
+  static?: boolean
 }
 
-const props = defineProps<{ rows: RankRow[]; currency: string }>()
+// `total`: what a row's percentage is a share of. Defaults to the sum of
+// `rows` — right for tags, which overlap and so have no other whole.
+const props = defineProps<{ rows: RankRow[]; currency: string; total?: number }>()
 const emit = defineEmits<{ select: [string] }>()
 
-const total = computed(() => props.rows.reduce((s, r) => s + r.amount, 0))
+const total = computed(() => props.total ?? props.rows.reduce((s, r) => s + r.amount, 0))
 
-function pct(amount: number): number {
-  return total.value > 0 ? Math.round((amount / total.value) * 100) : 0
+function pct(amount: number, of: number): number {
+  return of > 0 ? Math.round((amount / of) * 100) : 0
+}
+
+// Rows with no chevron keep an empty slot where it would be, so every
+// percentage stays in one column.
+const hasExpandable = computed(() => props.rows.some((r) => r.children?.length))
+
+const expanded = ref(new Set<string>())
+function toggle(id: string) {
+  const next = new Set(expanded.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expanded.value = next
 }
 </script>
 
 <template>
-  <TransitionGroup tag="div" name="rank-row" class="rank-list">
-    <button v-for="row in rows" :key="row.id" class="rank-row" @click="emit('select', row.id)">
-      <IconCircle :icon="row.icon" :color="row.color" :size="36" />
-      <div class="rank-mid">
-        <div class="rank-top">
-          <span class="rank-name">{{ row.name }}</span>
-          <span class="rank-amount">{{ formatMoney(row.amount, currency) }}</span>
-        </div>
-        <div class="rank-track">
-          <div class="rank-fill" :style="{ width: `${pct(row.amount)}%`, background: row.color }" />
-        </div>
+  <TransitionGroup tag="div" name="rank-item" class="rank-list">
+    <div v-for="row in rows" :key="row.id" class="rank-item">
+      <div class="rank-line">
+        <button class="rank-row" @click="emit('select', row.id)">
+          <IconCircle :icon="row.icon" :color="row.color" :size="36" />
+          <div class="rank-mid">
+            <div class="rank-top">
+              <span class="rank-name">{{ row.name }}</span>
+              <span class="rank-amount">{{ formatMoney(row.amount, currency) }}</span>
+            </div>
+            <div class="rank-track">
+              <div class="rank-fill" :style="{ width: `${pct(row.amount, total)}%`, background: row.color }" />
+            </div>
+          </div>
+          <span class="rank-pct">{{ pct(row.amount, total) }}%</span>
+        </button>
+        <button
+          v-if="row.children?.length"
+          type="button"
+          class="rank-toggle"
+          :class="{ open: expanded.has(row.id) }"
+          :aria-expanded="expanded.has(row.id)"
+          :aria-label="t(expanded.has(row.id) ? 'overview.hideSubcategories' : 'overview.showSubcategories')"
+          @click="toggle(row.id)"
+        >
+          <MdiIcon name="mdiChevronDown" :size="20" />
+        </button>
+        <span v-else-if="hasExpandable" class="rank-toggle-slot" aria-hidden="true" />
       </div>
-      <span class="rank-pct">{{ pct(row.amount) }}%</span>
-    </button>
+
+      <Transition name="rank-sub">
+        <div v-if="row.children?.length && expanded.has(row.id)" class="rank-sub-list">
+          <component
+            :is="sub.static ? 'div' : 'button'"
+            v-for="sub in row.children"
+            :key="sub.id"
+            class="rank-row rank-row--sub"
+            :class="{ 'rank-row--static': sub.static }"
+            @click="!sub.static && emit('select', sub.id)"
+          >
+            <IconCircle :icon="sub.icon" :color="sub.color" :size="24" />
+            <div class="rank-mid">
+              <div class="rank-top">
+                <span class="rank-name">{{ sub.name }}</span>
+                <span class="rank-amount">{{ formatMoney(sub.amount, currency) }}</span>
+              </div>
+              <div class="rank-track">
+                <!-- Share of its own category, not of the whole period. -->
+                <div class="rank-fill" :style="{ width: `${pct(sub.amount, row.amount)}%`, background: sub.color }" />
+              </div>
+            </div>
+            <span class="rank-pct">{{ pct(sub.amount, row.amount) }}%</span>
+          </component>
+        </div>
+      </Transition>
+    </div>
     <p v-if="!rows.length" key="empty" class="empty">{{ t('overview.noDataForPeriod') }}</p>
   </TransitionGroup>
 </template>
@@ -49,22 +110,30 @@ function pct(amount: number): number {
   gap: 14px;
 }
 
-.rank-row-move,
-.rank-row-enter-active,
-.rank-row-leave-active {
+.rank-item-move,
+.rank-item-enter-active,
+.rank-item-leave-active {
   @include transition();
 }
-.rank-row-enter-from,
-.rank-row-leave-to {
+.rank-item-enter-from,
+.rank-item-leave-to {
   opacity: 0;
   transform: translateX(-10px);
 }
-.rank-row-leave-active {
+.rank-item-leave-active {
   position: absolute;
   width: 100%;
 }
 
+.rank-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .rank-row {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -76,6 +145,15 @@ function pct(amount: number): number {
   text-align: left;
   font: inherit;
   color: inherit;
+}
+
+.rank-row--static {
+  cursor: default;
+}
+
+.rank-row--static .rank-name {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 
 .rank-mid {
@@ -123,4 +201,69 @@ function pct(amount: number): number {
   flex-shrink: 0;
 }
 
+/* The chevron: as tall as the row's icon, its own tap target next to the row
+   (which itself opens the category sheet). */
+.rank-toggle,
+.rank-toggle-slot {
+  flex-shrink: 0;
+  width: 32px;
+  height: 36px;
+}
+
+.rank-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  @include transition();
+
+  @include hover() {
+    background: var(--surface-2);
+  }
+
+  :deep(svg) {
+    @include transition();
+  }
+}
+
+.rank-toggle.open :deep(svg) {
+  transform: rotate(180deg);
+}
+
+/* Subcategories sit under their category's name (icon 36 + gap 12 = 48) and
+   keep their percentages in the same column as the categories' (chevron 32 + gap 4). */
+.rank-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px calc(32px + 4px) 2px 48px;
+}
+
+.rank-row--sub {
+  flex: none;
+  gap: 10px;
+}
+
+.rank-row--sub .rank-top {
+  font-size: var(--fs-footnote);
+}
+
+.rank-row--sub .rank-track {
+  height: 4px;
+}
+
+.rank-sub-enter-active,
+.rank-sub-leave-active {
+  @include transition();
+}
+.rank-sub-enter-from,
+.rank-sub-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
 </style>

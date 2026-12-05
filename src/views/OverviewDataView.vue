@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTransactionsStore } from '../stores/transactions'
 import { useCategoriesStore } from '../stores/categories'
@@ -8,17 +8,20 @@ import { useAllAccountsStore } from '../stores/allAccounts'
 import { useSettingsStore } from '../stores/settings'
 import { usePeriodStore, PERIOD_TOTAL_LABEL_KEY } from '../stores/period'
 import { useViewAsStore } from '../stores/viewAs'
+import { usePopupsStore } from '../stores/popups'
 import { useBaseCurrency } from '../composables/useBaseCurrency'
 import { useCountUp } from '../composables/useCountUp'
 import ExpenseIncomeChart, { type PeriodBar } from '../components/overview/ExpenseIncomeChart.vue'
 import CategoryDonutChart from '../components/overview/CategoryDonutChart.vue'
-import CategoryRankList from '../components/overview/CategoryRankList.vue'
+import CategoryRankList, { type RankRow } from '../components/overview/CategoryRankList.vue'
+import CategoryStatsModal, { type CategoryStatsDetail } from '../components/overview/CategoryStatsModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
 import Segmented from '../components/common/Segmented.vue'
 import { formatMoney, startOfMonth, endOfMonth, MONTHS_SHORT } from '../utils/format'
 import { resolveCategoryCurrency } from '../utils/currencies'
 import { otherCurrencyAmount as resolveOtherCurrencyAmount, signedAmountInCurrency } from '../utils/transactionAmounts'
 import { isCrossProfileTransfer, transferCategoryLabel, TRANSFER_CATEGORY_ICON, TRANSFER_CATEGORY_COLOR } from '../utils/transferAnalytics'
+import { changePct, periodStats } from '../utils/periodStats'
 import { t } from '../i18n'
 import type { CategoryKind, Transaction } from '../types/models'
 
@@ -29,6 +32,7 @@ const allAccounts = useAllAccountsStore()
 const settings = useSettingsStore()
 const period = usePeriodStore()
 const viewAs = useViewAsStore()
+const popups = usePopupsStore()
 const displayCurrency = useBaseCurrency() // name kept: this view fully normalizes to the base currency, same role the old override-aware composable played
 const router = useRouter()
 
@@ -71,10 +75,14 @@ function amountInBase(t: Transaction): number {
 // entirely (money moving within the family isn't a real household expense/income).
 const perspectiveUid = computed(() => (viewAs.mode === 'all' ? null : viewAs.effectiveUid))
 
+// Id of the "Перекази" ranking row — a pseudo-category for cross-profile
+// transfers, which have no category of their own.
+const TRANSFERS_ID = '__transfers__'
+
 function openCategoryOperations(categoryId: string) {
-  // The "Перекази" ranking row is a pseudo-category (transfers have no real
-  // categoryId to filter by) — just go to the unfiltered operations list.
-  if (categoryId === '__transfers__') {
+  // Transfers have no real categoryId to filter by — just go to the
+  // unfiltered operations list.
+  if (categoryId === TRANSFERS_ID) {
     router.push('/operations')
     return
   }
@@ -244,34 +252,70 @@ const animatedNetBalance = useCountUp(displayNetBalance)
 const periodTotalLabel = computed(() => t(PERIOD_TOTAL_LABEL_KEY[period.granularity]))
 
 /**
- * Category ranking for one kind — the Витрати/Доходи toggle needs the same
- * breakdown for either. `kind` here shadows the outer ref, same as
- * BudgetDataView.vue's own buildSection(kind, …) helper.
+ * The active kind's operations summed per top-level category, and within it
+ * per subcategory ('' = filed under the category itself, no subcategory).
  */
-function rankingFor(kind: CategoryKind) {
-  const rows: Record<string, number> = {}
+const categorySums = computed(() => {
+  const sums = new Map<string, { total: number; subs: Map<string, number> }>()
   for (const t of periodTransactions.value) {
-    if (t.type !== kind) continue
-    const id = t.categoryId
-    if (!id) continue
-    rows[id] = (rows[id] ?? 0) + amountInBase(t)
+    if (t.type !== kind.value || !t.categoryId) continue
+    const amount = amountInBase(t)
+    let entry = sums.get(t.categoryId)
+    if (!entry) sums.set(t.categoryId, (entry = { total: 0, subs: new Map() }))
+    entry.total += amount
+    const subKey = t.subcategoryId ?? ''
+    entry.subs.set(subKey, (entry.subs.get(subKey) ?? 0) + amount)
   }
-  const entries = Object.entries(rows).map(([id, amount]) => {
+  return sums
+})
+
+/**
+ * A category's period total split by subcategory, largest first — what its
+ * ranking row unfolds into and its sheet lists. Operations filed under the
+ * category itself get a "Без підкатегорії" row, so the parts add up to the
+ * whole. Empty when no subcategory had anything this period.
+ */
+function subcategoryRows(categoryId: string): RankRow[] {
+  const entry = categorySums.value.get(categoryId)
+  if (!entry || ![...entry.subs.keys()].some((id) => id)) return []
+  const parent = categories.byId(categoryId)
+  return [...entry.subs]
+    .map(([subId, amount]): RankRow => {
+      if (!subId) {
+        return {
+          id: `${categoryId}:none`,
+          name: t('overview.noSubcategory'),
+          icon: parent?.icon ?? 'mdiHelpCircleOutline',
+          color: parent?.color ?? '#9a9a9e',
+          amount,
+          static: true,
+        }
+      }
+      const c = categories.byId(subId)
+      return { id: subId, name: c?.name ?? '—', icon: c?.icon ?? 'mdiHelpCircleOutline', color: c?.color ?? '#9a9a9e', amount }
+    })
+    .sort((a, b) => b.amount - a.amount)
+}
+
+/** The active kind's category ranking (top 8), each row carrying its subcategories. */
+const activeRanking = computed<RankRow[]>(() => {
+  const entries: RankRow[] = [...categorySums.value].map(([id, { total }]) => {
     const c = categories.byId(id)
     return {
       id,
       name: c?.name ?? '—',
       icon: c?.icon ?? 'mdiHelpCircleOutline',
       color: c?.color ?? '#9a9a9e',
-      amount,
+      amount: total,
+      children: subcategoryRows(id),
     }
   })
   // Transfers have no category of their own, so a cross-profile transfer
   // sent/received gets its own pseudo-entry here instead of silently disappearing.
-  const transferAmount = kind === 'expense' ? crossProfileTransferExpense.value : crossProfileTransferIncome.value
+  const transferAmount = kind.value === 'expense' ? crossProfileTransferExpense.value : crossProfileTransferIncome.value
   if (transferAmount > 0) {
     entries.push({
-      id: '__transfers__',
+      id: TRANSFERS_ID,
       name: transferCategoryLabel(),
       icon: TRANSFER_CATEGORY_ICON,
       color: TRANSFER_CATEGORY_COLOR,
@@ -279,8 +323,86 @@ function rankingFor(kind: CategoryKind) {
     })
   }
   return entries.sort((a, b) => b.amount - a.amount).slice(0, 8)
+})
+
+// ---------- Category sheet (tap on a ranking row) ----------
+
+// Kept after closing, so the sheet's content stays put while it slides away.
+const detailId = ref<string | null>(null)
+const detailOpen = ref(false)
+
+function openCategoryDetail(id: string) {
+  detailId.value = id
+  detailOpen.value = true
 }
-const activeRanking = computed(() => rankingFor(kind.value))
+
+/** Which of the active kind's operations a ranking row stands for. */
+function rowMatcher(id: string): (t: Transaction) => boolean {
+  if (id === TRANSFERS_ID) {
+    const uid = perspectiveUid.value
+    const sent = kind.value === 'expense'
+    return (t) => !!uid && isCrossProfileTransfer(t) && (t.ownerId === uid) === sent
+  }
+  const isSub = !!categories.byId(id)?.parentId
+  return (t) => t.type === kind.value && (isSub ? t.subcategoryId === id : t.categoryId === id)
+}
+
+const categoryDetail = computed<CategoryStatsDetail | null>(() => {
+  const id = detailId.value
+  if (!id) return null
+  const matches = rowMatcher(id)
+  const stats = periodStats(periodTransactions.value, matches, amountInBase)
+  // The calendar period the "‹" chevron would show — see period.previousRange.
+  const range = period.previousRange
+  const previousTotal = range ? periodStats(transactions.forPeriod(range.start, range.end), matches, amountInBase).total : null
+  const common = { ...stats, id, previousTotal, deltaPct: changePct(stats.total, previousTotal) }
+  if (id === TRANSFERS_ID) {
+    return {
+      ...common,
+      name: transferCategoryLabel(),
+      icon: TRANSFER_CATEGORY_ICON,
+      color: TRANSFER_CATEGORY_COLOR,
+      parentName: null,
+      isTransfers: true,
+      sharePct: activeTotal.value > 0 ? Math.round((stats.total / activeTotal.value) * 100) : 0,
+      subcategories: [],
+    }
+  }
+  const c = categories.byId(id)
+  const parent = c?.parentId ? categories.byId(c.parentId) : undefined
+  const whole = parent ? (categorySums.value.get(parent.id)?.total ?? 0) : activeTotal.value
+  return {
+    ...common,
+    name: c?.name ?? '—',
+    icon: c?.icon ?? 'mdiHelpCircleOutline',
+    color: c?.color ?? '#9a9a9e',
+    parentName: parent?.name ?? null,
+    isTransfers: false,
+    sharePct: whole > 0 ? Math.round((stats.total / whole) * 100) : 0,
+    subcategories: parent ? [] : subcategoryRows(id),
+  }
+})
+
+function viewDetailOperations(id: string) {
+  detailOpen.value = false
+  openCategoryOperations(id)
+}
+
+// Closing the sheet and opening the next popup in the same tick coalesces
+// both into one Vue flush — see App.vue's comment above
+// handleTransactionDeleteRequest for why that can crash the patcher.
+async function addOperationFromDetail(id: string) {
+  detailOpen.value = false
+  await nextTick()
+  if (id === TRANSFERS_ID) popups.openTransactionForm({ presetType: 'transfer' })
+  else popups.openTransactionForm({ presetCategoryId: id })
+}
+
+async function openTransactionFromDetail(tx: Transaction) {
+  detailOpen.value = false
+  await nextTick()
+  popups.openTransactionForm({ transaction: tx })
+}
 
 // Tags are optional and many-to-many (see types/models.ts's Tag) — an
 // operation carrying two tags counts its full amount toward both, so unlike
@@ -404,7 +526,7 @@ function openTagOperations(tagId: string) {
           :segments="activeRanking"
           :currency="displayCurrency.code"
         />
-        <CategoryRankList :rows="activeRanking" :currency="displayCurrency.code" @select="openCategoryOperations" />
+        <CategoryRankList :rows="activeRanking" :total="activeTotal" :currency="displayCurrency.code" @select="openCategoryDetail" />
       </div>
 
       <div v-if="activeTagRanking.length" class="card">
@@ -415,6 +537,19 @@ function openTagOperations(tagId: string) {
       </div>
     </div>
   </Segmented>
+
+  <CategoryStatsModal
+    :open="detailOpen"
+    :detail="categoryDetail"
+    :kind="kind"
+    :currency="displayCurrency.code"
+    :readonly="viewAs.isReadOnly"
+    @close="detailOpen = false"
+    @select="openCategoryDetail"
+    @view-operations="viewDetailOperations"
+    @add-operation="addOperationFromDetail"
+    @open-transaction="openTransactionFromDetail"
+  />
 </template>
 
 <style lang="scss" scoped>
