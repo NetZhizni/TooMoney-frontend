@@ -25,6 +25,9 @@ export interface ScanReceiptResult {
  * чернетковий список операцій (нічого не зберігається на бекенді).
  */
 export async function scanReceipt(imageBase64: string, mimeType: string): Promise<ScanReceiptResult> {
-  const { data } = await http.post<ScanReceiptResult>('/receipts/scan', { image: imageBase64, mimeType })
+  // Без обмеження часу: бекенд сам чекає на Gemini до 2 хв на модель і
+  // перебирає кілька моделей (див. backend/src/util/gemini.js), тож
+  // типовий таймаут http.ts обірвав би скан, який ще мав шанс вдатися.
+  const { data } = await http.post<ScanReceiptResult>('/receipts/scan', { image: imageBase64, mimeType }, { timeout: 0 })
   return data
 }

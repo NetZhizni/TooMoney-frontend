@@ -123,7 +123,7 @@ export const useServerStore = defineStore('server', () => {
     remoteConfig.value = config
     mode.value = 'remote'
     await initFirebaseApp(config.firebase)
-    useAuthStore().startRemoteAuth()
+    await useAuthStore().startRemoteAuth()
   }
 
   /** Best-effort — a stale cached config (Firebase project rotated, receiptScanning toggled) self-heals next time this device is online, without ever blocking boot on it. */

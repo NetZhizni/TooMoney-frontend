@@ -452,7 +452,9 @@ export interface FamilyRestoreSummary {
  * every call site does that itself right after this resolves.
  */
 export async function restoreFamilyBackup(payload: FamilyBackupPayload): Promise<FamilyRestoreSummary> {
-  const { data } = await http.post<FamilyRestoreSummary>('/admin/restore', payload)
+  // No time limit: the whole family's history goes up and is written in one
+  // request, which on a big family and a slow uplink can take minutes.
+  const { data } = await http.post<FamilyRestoreSummary>('/admin/restore', payload, { timeout: 0 })
   return data
 }
 

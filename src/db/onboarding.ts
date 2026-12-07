@@ -20,26 +20,64 @@ import { getChosenBaseCurrency } from '../utils/baseCurrencyChoice'
  * without the flag set keeps this working for every profile that reached
  * "has its own data" before markOnboardingDone existed.
  *
- * Pulls this profile's own slice fresh first (best-effort, same as any other
- * pull in this app) so a brand-new DEVICE for an ALREADY-active profile
- * never sees this just because its local cache hasn't caught up yet. That
- * pull being stale or skipped (offline) can only ever make this return true
- * when it should have returned false — never the other way round — and
- * doing so is harmless: OnboardingView.vue's choices are both non-destructive
- * (start fresh seeds nothing but the shared default categories, and only if
- * the family doesn't have any yet; importing only ever adds), so the worst
- * case is a superfluous screen shown once, not lost or corrupted data.
+ * Runs on every boot, before the app shows anything (see App.vue's
+ * loadForCurrentUser), so whatever Dexie already holds is asked first: own
+ * accounts or operations there settle it without the network. Only when
+ * there are none does it pull this profile's own slice fresh (best-effort,
+ * same as any other pull in this app), so a brand-new DEVICE for an
+ * ALREADY-active profile never sees this just because its local cache
+ * hasn't caught up yet. That pull being stale or skipped (offline) can only
+ * ever make this return true when it should have returned false — never the
+ * other way round — and doing so is harmless: OnboardingView.vue's choices
+ * are both non-destructive (start fresh seeds nothing but the shared default
+ * categories, and only if the family doesn't have any yet; importing only
+ * ever adds), so the worst case is a superfluous screen shown once, not lost
+ * or corrupted data.
+ *
+ * Own data found either way means the profile is past onboarding, so the
+ * flag is recorded for it then (see recordOnboarded), and its next boot
+ * stops at the first check above.
  */
 export async function hasNoOwnDataYet(uid: string): Promise<boolean> {
   const settings = await db.settings.get(uid)
   if (settings?.onboarded) return false
 
-  await Promise.allSettled([pullEntity('accounts', { scope: 'all' }), pullEntity('transactions', { scope: 'all' })])
-  const [accountCount, transactionCount] = await Promise.all([
-    db.accounts.where('ownerId').equals(uid).count(),
-    db.transactions.filter((tx) => tx.ownerId === uid).count(),
-  ])
-  return accountCount === 0 && transactionCount === 0
+  if (!(await hasOwnLocalData(uid))) {
+    await Promise.allSettled([pullEntity('accounts', { scope: 'all' }), pullEntity('transactions', { scope: 'all' })])
+    if (!(await hasOwnLocalData(uid))) return true
+  }
+
+  await recordOnboarded(uid)
+  // Not awaited: the server's copy of the flag only spares this profile's
+  // other devices the same check, and the boot mustn't wait on it.
+  void reportOnboarded()
+  return false
+}
+
+/** Whether Dexie holds any account or operation of `uid`'s own. */
+async function hasOwnLocalData(uid: string): Promise<boolean> {
+  if ((await db.accounts.where('ownerId').equals(uid).count()) > 0) return true
+  return (await db.transactions.filter((tx) => tx.ownerId === uid).first()) !== undefined
+}
+
+/** The local half of markOnboardingDone — see there. */
+async function recordOnboarded(uid: string): Promise<void> {
+  const existing = await db.settings.get(uid)
+  await db.settings.put({
+    id: uid,
+    baseCurrency: existing?.baseCurrency ?? getChosenBaseCurrency() ?? 'UAH',
+    theme: existing?.theme ?? 'system',
+    onboarded: true,
+  })
+}
+
+/** Best-effort PATCH, harmless if it fails (offline, local mode with no server at all) since the local write already landed — see markOnboardingDone. */
+async function reportOnboarded(): Promise<void> {
+  try {
+    await http.patch('/settings', { onboarded: true })
+  } catch (error) {
+    console.warn('[onboarding] onboarded PATCH failed, will reconcile on next successful settings change', error)
+  }
 }
 
 /**
@@ -57,16 +95,6 @@ export async function hasNoOwnDataYet(uid: string): Promise<boolean> {
  * local mode with no server at all) since the local write already landed.
  */
 export async function markOnboardingDone(uid: string): Promise<void> {
-  const existing = await db.settings.get(uid)
-  await db.settings.put({
-    id: uid,
-    baseCurrency: existing?.baseCurrency ?? getChosenBaseCurrency() ?? 'UAH',
-    theme: existing?.theme ?? 'system',
-    onboarded: true,
-  })
-  try {
-    await http.patch('/settings', { onboarded: true })
-  } catch (error) {
-    console.warn('[onboarding] onboarded PATCH failed, will reconcile on next successful settings change', error)
-  }
+  await recordOnboarded(uid)
+  await reportOnboarded()
 }

@@ -216,9 +216,19 @@
   // `authStore.profile` (not the raw Firebase user) on purpose: Firebase Auth
   // resolves before GET /api/auth/me has confirmed this email is provisioned
   // in `users` — starting data loads that early would race that check (and,
-  // for a not-yet-provisioned email, never resolve `profile` at all).
+  // for a not-yet-provisioned email, never resolve `profile` at all). The
+  // one exception is a device this profile already uses: there `profile` is
+  // set from its cache before either has answered (see stores/auth.ts's
+  // startRemoteAuth), and their answers only reach this watch when they
+  // disagree with it.
+  //
+  // Two sources rather than one getter returning `[ready, uid]`: that getter
+  // builds a new array on every run, which a watch always counts as a
+  // change, so merely refreshing the profile object (/api/auth/me answering
+  // with the same uid) would reset every store and remount the current page.
+  // Each source here is compared on its own value.
   watch(
-    () => [authStore.ready, authStore.profile?.uid ?? null] as const,
+    [() => authStore.ready, () => authStore.profile?.uid ?? null],
     ([ready, uid]) => {
       resetAllStores()
       if (ready && uid) loadForCurrentUser(uid)

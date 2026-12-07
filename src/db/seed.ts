@@ -74,12 +74,18 @@ function onboardingJitterMs(): number {
  * seeds the default set exactly once, family-wide, the very first time
  * anyone finds it empty. Every member after that just inherits the
  * already-seeded shared set via the normal sync pull; there's no more
- * "per-profile" seeding. Explicitly pulls first (rather than trusting
- * whatever `fullSync`'s own unawaited background pull happens to have landed
- * by now) so a second family member's fresh device doesn't race the check
- * and wrongly reseed a duplicate set alongside what the family already has.
- * Re-checks once more after a short jitter (see onboardingJitterMs) right
- * before actually writing, to narrow — not close — that same race further.
+ * "per-profile" seeding.
+ *
+ * Runs on every boot, before the app shows anything (see App.vue's
+ * proceedLoadingData), so categories already in Dexie settle it at once:
+ * the family has its set, and asking the server first would only hold the
+ * boot on a round trip. Only an empty table is worth a pull, and then it is
+ * explicit (rather than trusting whatever `fullSync`'s own unawaited
+ * background pull happens to have landed by now) so a second family
+ * member's fresh device doesn't race the check and wrongly reseed a
+ * duplicate set alongside what the family already has. Re-checks once more
+ * after a short jitter (see onboardingJitterMs) right before actually
+ * writing, to narrow — not close — that same race further.
  *
  * Only top-level categories are seeded here — no subcategories (e.g. no
  * "Обід на роботі" under "Кафе і ресторани") — so a brand-new family starts
@@ -87,6 +93,8 @@ function onboardingJitterMs(): number {
  * default subcategories it actually needs lazily, on demand.
  */
 export async function seedDefaultsIfEmpty(ownerId: string): Promise<void> {
+  if ((await db.categories.count()) > 0) return
+
   await pullEntity('categories', { scope: 'all' }).catch((error) =>
     console.warn('[seed] pullEntity(categories) failed, deciding from local cache only', error),
   )

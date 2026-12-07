@@ -31,6 +31,26 @@ const LOCAL_PROFILE: Profile = {
   createdAt: 0,
 }
 
+/** Whether two accounts' emails are the same one. A missing email never matches, so it can't vouch for anything. */
+function sameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.toLowerCase() === b.toLowerCase()
+}
+
+/**
+ * Whether this device already holds data synced for `uid`: this profile's
+ * own settings row, or the family's categories, which every signed-in
+ * profile has at least once its first boot is through (see db/seed.ts).
+ * What lets startRemoteAuth boot without waiting on the network. Never
+ * throws: a failed read only means booting the slow way.
+ */
+async function hasLocalData(uid: string): Promise<boolean> {
+  try {
+    return (await db.settings.get(uid)) !== undefined || (await db.categories.count()) > 0
+  } catch {
+    return false
+  }
+}
+
 function mapProfile(apiUser: {
   id: string
   email: string
@@ -94,6 +114,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  function clearCachedProfile() {
+    try {
+      localStorage.removeItem(CACHE_KEY)
+    } catch {
+      // Storage unavailable — nothing cached to clear either.
+    }
+  }
+
   async function loadProfile(firebaseUser: User, auth: Auth): Promise<void> {
     try {
       const { data } = await http.get('/auth/me')
@@ -111,6 +139,9 @@ export const useAuthStore = defineStore('auth', () => {
         // localStorage key each one checks for. Applied live, no reload: the
         // new language's strings are awaited here, before `ready` lets the
         // data load (and seedDefaultsIfEmpty name the default categories).
+        // A boot from the cached profile (see startRemoteAuth) is already
+        // `ready` by now, but it only happens on a device that logged in
+        // before, where both of these are no-ops.
         seedFormatSettingsFromBackend(s)
         if (seedLocaleSettingFromBackend(s.language)) await preloadLocale(locale.value)
       }
@@ -118,17 +149,20 @@ export const useAuthStore = defineStore('auth', () => {
       if (isAxiosError(error) && error.response?.status === 403) {
         deniedEmail.value = firebaseUser.email
         deniedMessage.value = (error.response.data as { message?: string })?.message ?? null
-        localStorage.removeItem(CACHE_KEY)
+        clearCachedProfile()
         await firebaseSignOut(auth)
         return
       }
       // Offline (or backend unreachable) on a session that already logged in
       // successfully before — fall back to what GET /api/auth/me returned
       // last time instead of blocking the whole app on a network error.
+      // Only that account's own, though: never another account's profile
+      // that happens to still be cached on this device.
       const cached = readCachedProfile()
-      if (cached) {
+      if (cached && sameEmail(cached.email, firebaseUser.email)) {
         profile.value = cached
       } else {
+        profile.value = null
         deniedEmail.value = firebaseUser.email
         deniedMessage.value = t('login.noConnectionNoOfflineProfile')
         return
@@ -136,21 +170,58 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /** Called once by stores/server.ts once it has a connected server's Firebase app initialized. */
-  function startRemoteAuth(): void {
+  /**
+   * Called once by stores/server.ts once it has a connected server's Firebase
+   * app initialized.
+   *
+   * A device this profile already uses boots straight from what it has: the
+   * profile GET /api/auth/me returned last time, and the data in Dexie. It
+   * is `ready` right away, just as it would be offline. Waiting instead
+   * would hold the boot splash on network round trips that, in the usual
+   * case, tell this device nothing it doesn't already know: Firebase
+   * re-checking its stored session with Google (it does so on every start,
+   * refreshing an expired ID token first, up to 30 s a request), then
+   * /api/auth/me. Both still run, right behind, and only change what's on
+   * screen when they disagree: no session any more → the login screen;
+   * another account → that account's own boot; access withdrawn (403) →
+   * signed out with the reason, same as before.
+   *
+   * Until Firebase has restored the session there's no ID token to send, so
+   * requests made meanwhile wait for it (see src/api/http.ts); the periodic
+   * sync only starts once /api/auth/me has answered, as before.
+   */
+  async function startRemoteAuth(): Promise<void> {
     reset()
     const auth = getFirebaseAuth()
+    const cached = readCachedProfile()
+    if (cached && (await hasLocalData(cached.uid))) {
+      profile.value = cached
+      ready.value = true
+    }
     stopAuthListener = onAuthStateChanged(auth, async (firebaseUser) => {
       stopSync?.()
       stopSync = null
-      deniedEmail.value = null
-      deniedMessage.value = null
       user.value = firebaseUser
 
       if (!firebaseUser) {
+        // Signed out, whether just now or since the last visit. The cached
+        // profile mustn't stand in for a session at the next boot any more.
+        // A denial loadProfile just reported is left on screen: its own
+        // sign-out is what brought us here.
+        clearCachedProfile()
         profile.value = null
         ready.value = true
         return
+      }
+
+      deniedEmail.value = null
+      deniedMessage.value = null
+      // The boot above went ahead with another account's profile than the
+      // one Firebase restored: take it off screen while this one's loads,
+      // rather than show it under the wrong session.
+      if (profile.value && !sameEmail(profile.value.email, firebaseUser.email)) {
+        profile.value = null
+        ready.value = false
       }
 
       await loadProfile(firebaseUser, auth)

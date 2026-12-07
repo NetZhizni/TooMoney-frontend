@@ -10,6 +10,9 @@ import { env } from '../runtimeConfig'
 // never at top-level eval time.
 import { locale } from '../i18n/locale'
 
+/** See `timeout` below. The same bound db/sync/outbox.ts's pushes and api/rates.ts already use. */
+const DEFAULT_TIMEOUT_MS = 30_000
+
 /**
  * The one HTTP client talking to the Express/PostgreSQL backend. Every
  * synced entity's Dexie-backed store (src/db/sync/) goes through this —
@@ -30,6 +33,13 @@ export const http = axios.create({
     const serverUrl = getPersistedServerUrl()
     return serverUrl ? apiBaseUrl(serverUrl) : env.VITE_API_URL
   })(),
+  // A request on a connection that's up but carrying nothing (weak mobile
+  // signal, a captive portal) would otherwise hang for as long as the
+  // browser lets it, and so would everything waiting on it: a pull holds
+  // its entity's slot (see db/sync/pull.ts's recentPull) until it settles.
+  // The few calls that legitimately take longer set their own (see
+  // api/receipts.ts, db/backup.ts).
+  timeout: DEFAULT_TIMEOUT_MS,
 })
 
 http.interceptors.request.use(async (config) => {
@@ -45,9 +55,15 @@ http.interceptors.request.use(async (config) => {
   }
 
   const auth = getFirebaseAuthOrNull()
-  const user = auth?.currentUser
-  if (user) {
-    config.headers.Authorization = `Bearer ${await user.getIdToken()}`
+  if (auth) {
+    // A boot from the cached profile (see stores/auth.ts's startRemoteAuth)
+    // lets the app, and its first requests, get going before Firebase has
+    // restored the signed-in session, which takes a network round trip of
+    // its own. Until it has, `currentUser` is still null and the request
+    // would go out without a token.
+    await auth.authStateReady()
+    const user = auth.currentUser
+    if (user) config.headers.Authorization = `Bearer ${await user.getIdToken()}`
   }
   // Lets the backend localize what little user-facing text it generates
   // itself — right now just the Gemini receipt-scan prompt/errors (see
