@@ -1,0 +1,27 @@
+// Concept words in every app language. All of them are searched at once,
+// whatever the interface language, so an icon can be found in any of them.
+import type { Locale } from '../../i18n/locale'
+import type { IconKeywords } from '../concepts'
+import ar from './ar'
+import cs from './cs'
+import de from './de'
+import en from './en'
+import es from './es'
+import fr from './fr'
+import hi from './hi'
+import hu from './hu'
+import it from './it'
+import ja from './ja'
+import ko from './ko'
+import nl from './nl'
+import pl from './pl'
+import pt from './pt'
+import ro from './ro'
+import ru from './ru'
+import sk from './sk'
+import sv from './sv'
+import tr from './tr'
+import uk from './uk'
+import zh from './zh'
+
+export const ICON_KEYWORDS: Record<Locale, IconKeywords> = { ar, cs, de, en, es, fr, hi, hu, it, ja, ko, nl, pl, pt, ro, ru, sk, sv, tr, uk, zh }

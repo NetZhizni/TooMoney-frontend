@@ -24,6 +24,7 @@ const dimension = computed(() => (typeof props.size === 'number' ? `${props.size
     aria-hidden="true"
     focusable="false"
   >
-    <path :d="path" />
+    <!-- Empty for a logo whose set is still loading or that the pinned Simple Icons release lacks (see utils/icons.ts). -->
+    <path v-if="path" :d="path" />
   </svg>
 </template>

@@ -1,18 +1,37 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import MdiIcon from './MdiIcon.vue'
-import { ICON_NAMES, POPULAR_ICONS, iconLabel } from '../../utils/icons'
+import { ICON_NAMES, POPULAR_ICONS, POPULAR_LOGOS, hasSimpleIcons, iconLabel, loadSimpleIcons } from '../../utils/icons'
+import type { IconSearch } from '../../icons/searchIndex'
 import { t } from '../../i18n'
 
 const props = defineProps<{ modelValue: string; color: string }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
+const RESULT_LIMIT = 150
+
 const query = ref('')
 
+// One search over icons and logos, in every app language (src/icons/). Its
+// data is a lazy chunk, loaded with the logos when the picker opens; until
+// both arrive, a query matches English icon names only.
+const search = shallowRef<IconSearch | null>(null)
+
+onMounted(async () => {
+  try {
+    const [simpleIcons, { createIconSearch }] = await Promise.all([loadSimpleIcons(), import('../../icons/searchIndex')])
+    search.value = createIconSearch(ICON_NAMES, simpleIcons)
+  } catch (error) {
+    console.warn('[icons] icon search failed to load', error)
+  }
+})
+
 const results = computed(() => {
-  if (!query.value.trim()) return POPULAR_ICONS
-  const q = query.value.trim().toLowerCase()
-  return ICON_NAMES.filter((n) => iconLabel(n).toLowerCase().includes(q)).slice(0, 150)
+  const q = query.value.trim()
+  if (!q) return hasSimpleIcons() ? [...POPULAR_ICONS, ...POPULAR_LOGOS] : POPULAR_ICONS
+  if (search.value) return search.value(q, RESULT_LIMIT)
+  const lower = q.toLowerCase()
+  return ICON_NAMES.filter((n) => iconLabel(n).toLowerCase().includes(lower)).slice(0, RESULT_LIMIT)
 })
 
 function pick(name: string) {

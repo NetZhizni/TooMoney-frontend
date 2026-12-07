@@ -19,11 +19,13 @@
   "description": "TooMoney — застосунок для ведення сімейних фінансів",
   "dependencies": {
     "@mdi/js": "^7.4.47",
+    "@mdi/svg": "7.4.47",
     "axios": "^1.22.0",
     "dexie": "^4.4.7",
     "echarts": "^6.1.0",
     "firebase": "^13.4.0",
     "pinia": "^4.1.0",
+    "simple-icons": "16.40.0",
     "uuid": "^14.0.3",
     "vue": "^3.5.47",
     "vue-i18n": "^11.4.25",

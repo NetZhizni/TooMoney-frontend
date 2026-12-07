@@ -2,11 +2,13 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
+import { iconData } from './plugins/iconData.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     vue(),
+    iconData(),
     VitePWA({
       // 'prompt' (not 'autoUpdate'): a new SW installs and waits — we decide
       // when to activate it, so the user can be asked first (see
@@ -70,10 +72,11 @@ export default defineConfig({
         // shell so client-side routing keeps working offline.
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-        // The @mdi/js icons chunk (full icon set, for the searchable icon
-        // picker) is a large but well-compressing ~2.7MB — raise the
-        // precache limit so it isn't silently skipped from offline caching.
-        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // The icon chunks (the full @mdi/js set, ~2.7MB, and the Simple Icons
+        // logos, ~4.7MB) are large but compress well. Raise the precache
+        // limit so neither is silently skipped from offline caching, with
+        // room for Simple Icons to grow between the releases we pin.
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),
   ],
@@ -104,9 +107,9 @@ export default defineConfig({
     port: 8099,
   },
   build: {
-    // The @mdi/js icon set is imported in full (for the searchable icon picker),
-    // which produces one intentionally large, well-compressing chunk (~2.7MB).
-    chunkSizeWarningLimit: 3200,
+    // Two intentionally large, well-compressing data chunks: the full @mdi/js
+    // set (~2.7MB) and the Simple Icons logos (~4.7MB, plugins/iconData.ts).
+    chunkSizeWarningLimit: 5200,
     rolldownOptions: {
       // Content hashes only, so a file keeps its URL until its content
       // changes: a deploy then makes the service worker re-download just the
