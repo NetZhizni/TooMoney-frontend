@@ -24,6 +24,34 @@ function persistDeviceSetting(patch: Record<string, string>): void {
   })
 }
 
+// ---------- Intl formatter cache ----------
+// Building an Intl formatter costs tens of microseconds (it resolves the
+// locale's CLDR data); reusing a built one costs about one, and formatMoney
+// runs for every amount on screen. Each formatter is cached under its locale
+// plus every option that can differ between calls, so a language switch or a
+// different format setting just looks up (or builds) another entry: nothing
+// goes stale, so there is nothing to invalidate. The cache stays small (the
+// locales and currencies actually used), and a constructor that throws (an
+// unknown currency code) caches nothing.
+
+const intlFormatters = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
+
+function cachedFormatter<F extends Intl.NumberFormat | Intl.DateTimeFormat>(key: string, create: () => F): F {
+  let formatter = intlFormatters.get(key) as F | undefined
+  if (!formatter) {
+    formatter = create()
+    intlFormatters.set(key, formatter)
+  }
+  return formatter
+}
+
+/** `new Intl.DateTimeFormat(locale, options)`, built once per locale + options. */
+function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  let key = `date|${locale}`
+  for (const [name, value] of Object.entries(options)) key += `|${name}:${value}`
+  return cachedFormatter(key, () => new Intl.DateTimeFormat(locale, options))
+}
+
 // ---------- Number format (Settings → "Формат чисел") ----------
 // A pure grouping/decimal-separator preference, independent of the app's
 // text language (`locale` above) — someone reading the English UI may still
@@ -74,7 +102,7 @@ function numberFormatLocale(style: NumberFormatStyle): string {
 // How a currency itself is rendered next to the number — independent of the
 // number format above (that's only the grouping/decimal punctuation). The
 // four values mirror Intl.NumberFormatOptions#currencyDisplay exactly (see
-// the `Intl.NumberFormat` call in formatMoneyAs below): 'symbol' (₴, but
+// the `Intl.NumberFormat` call in moneyFormat below): 'symbol' (₴, but
 // falls back to the bare ISO code for most currencies under this locale's
 // CLDR data — e.g. "1 000 UAH"), 'narrowSymbol' (always the short glyph when
 // one exists — ₴ $ € £ zł Kč — which is why it's the default), 'code'
@@ -107,6 +135,26 @@ export function setCurrencyDisplaySetting(next: CurrencyDisplayStyle): void {
 const currencyDisplaySetting = getCurrencyDisplaySetting()
 
 /**
+ * The cached formatter behind formatMoneyAs. Its key spells out the locale and
+ * every option that varies; the other options are constants here, the same
+ * under every key. Spelled out rather than derived from an options object
+ * (as dateTimeFormat does) because this is the app's hottest Intl call, and
+ * building a key from an object costs about as much as the formatting itself.
+ */
+function moneyFormat(locale: string, currency: string, currencyDisplay: CurrencyDisplayStyle, signed: boolean): Intl.NumberFormat {
+  return cachedFormatter(`money|${locale}|${currency}|${currencyDisplay}|${signed}`, () =>
+    new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      currencyDisplay,
+      signDisplay: signed ? 'exceptZero' : 'auto',
+      maximumFractionDigits: 2,
+      trailingZeroDisplay: 'stripIfInteger',
+    }),
+  )
+}
+
+/**
  * "15 612 ₴" / "-81,60 ₴" style formatting matching the reference app.
  *
  * `style` overrides the current number-format setting, same preview role as
@@ -123,14 +171,7 @@ export function formatMoneyAs(
   style: NumberFormatStyle,
   opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {},
 ): string {
-  return new Intl.NumberFormat(numberFormatLocale(style), {
-    style: 'currency',
-    currency,
-    currencyDisplay: opts.currencyDisplay ?? currencyDisplaySetting,
-    signDisplay: opts.signed ? 'exceptZero' : 'auto',
-    maximumFractionDigits: 2,
-    trailingZeroDisplay: 'stripIfInteger',
-  }).format(amount)
+  return moneyFormat(numberFormatLocale(style), currency, opts.currencyDisplay ?? currencyDisplaySetting, !!opts.signed).format(amount)
 }
 
 export function formatMoney(amount: number, currency: string, opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {}): string {
@@ -148,11 +189,11 @@ export function formatMoney(amount: number, currency: string, opts: { signed?: b
  * the same currency/opts.
  */
 export function currencyDisplayText(currency: string, opts: { currencyDisplay?: CurrencyDisplayStyle | null } = {}): string {
-  const parts = new Intl.NumberFormat(numberFormatLocale(numberFormatSetting), {
-    style: 'currency',
-    currency,
-    currencyDisplay: opts.currencyDisplay ?? currencyDisplaySetting,
-  }).formatToParts(0)
+  const locale = numberFormatLocale(numberFormatSetting)
+  const currencyDisplay = opts.currencyDisplay ?? currencyDisplaySetting
+  const parts = cachedFormatter(`currency|${locale}|${currency}|${currencyDisplay}`, () =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay }),
+  ).formatToParts(0)
   return parts.find((p) => p.type === 'currency')?.value ?? currency
 }
 
@@ -256,7 +297,8 @@ const MONTH_REF_DATES = Array.from({ length: 12 }, (_, i) => new Date(2020, i, 1
 const WEEKDAY_REF_DATES = Array.from({ length: 7 }, (_, i) => new Date(2020, 0, 5 + i)) // 5 Jan 2020 was a Sunday — Sunday-first, index = Date#getDay()
 
 function buildMonths(): string[] {
-  return MONTH_REF_DATES.map((d) => new Intl.DateTimeFormat(INTL_LOCALE, { month: 'long' }).format(d))
+  const formatter = dateTimeFormat(INTL_LOCALE, { month: 'long' })
+  return MONTH_REF_DATES.map((d) => formatter.format(d))
 }
 
 /**
@@ -266,26 +308,29 @@ function buildMonths(): string[] {
  * just undotted (a no-op for locales, like en, whose short months have no dot).
  */
 function buildMonthsShort(): string[] {
+  const formatter = dateTimeFormat(INTL_LOCALE, { month: 'short' })
   return MONTH_REF_DATES.map((d) => {
-    const raw = new Intl.DateTimeFormat(INTL_LOCALE, { month: 'short' }).format(d).replace('.', '')
+    const raw = formatter.format(d).replace('.', '')
     return raw.charAt(0).toUpperCase() + raw.slice(1)
   })
 }
 
 /** Genitive case in uk ("5 квітня"); same as `buildMonths` for locales (like en) with no genitive month form. */
 function buildMonthsGenitive(): string[] {
-  const formatter = new Intl.DateTimeFormat(INTL_LOCALE, { day: 'numeric', month: 'long' })
+  const formatter = dateTimeFormat(INTL_LOCALE, { day: 'numeric', month: 'long' })
   return MONTH_REF_DATES.map((d) => formatter.formatToParts(d).find((p) => p.type === 'month')!.value)
 }
 
 function buildWeekdays(): string[] {
-  return WEEKDAY_REF_DATES.map((d) => new Intl.DateTimeFormat(INTL_LOCALE, { weekday: 'long' }).format(d))
+  const formatter = dateTimeFormat(INTL_LOCALE, { weekday: 'long' })
+  return WEEKDAY_REF_DATES.map((d) => formatter.format(d))
 }
 
 /** Dot-stripped like `buildMonthsShort`. */
 function buildWeekdaysShort(): string[] {
+  const formatter = dateTimeFormat(INTL_LOCALE, { weekday: 'short' })
   return WEEKDAY_REF_DATES.map((d) => {
-    const raw = new Intl.DateTimeFormat(INTL_LOCALE, { weekday: 'short' }).format(d).replace('.', '')
+    const raw = formatter.format(d).replace('.', '')
     return raw.charAt(0).toUpperCase() + raw.slice(1)
   })
 }
@@ -410,7 +455,7 @@ export function dateKey(date: Date | number): string {
 export function dayMonthShort(date: Date | number): string {
   const d = typeof date === 'number' ? new Date(date) : date
   const withYear = d.getFullYear() !== new Date().getFullYear()
-  return new Intl.DateTimeFormat(INTL_LOCALE, { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
+  return dateTimeFormat(INTL_LOCALE, { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
 }
 
 /** dateKey's inverse: 'YYYY-MM-DD' as local midnight of that day (unlike `new Date(key)`, which reads it as UTC). */

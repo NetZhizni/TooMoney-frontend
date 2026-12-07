@@ -108,10 +108,13 @@ export default defineConfig({
     // which produces one intentionally large, well-compressing vendor chunk.
     chunkSizeWarningLimit: 3200,
     rollupOptions: {
+      // Content hashes only, so a file keeps its URL until its content
+      // changes: a deploy then makes the service worker re-download just the
+      // files that changed, not the whole precache.
       output: {
-        entryFileNames: `js/[name]-${Date.now()}.js`,
-        chunkFileNames: `chunk/[hash]-${Date.now()}.js`,
-        assetFileNames: `assets/[hash]-${Date.now()}[extname]`,
+        entryFileNames: 'js/[name]-[hash].js',
+        chunkFileNames: 'chunk/[hash].js',
+        assetFileNames: 'assets/[hash][extname]',
       },
     },
   },

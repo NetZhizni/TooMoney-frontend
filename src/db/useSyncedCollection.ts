@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie'
-import { ref, type Ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import type { SyncableEntity } from './schema'
 import { db } from './schema'
 import { deleteAndQueue, putAndQueue } from './sync'
@@ -15,7 +15,13 @@ import { useAuthStore } from '../stores/auth'
  * `add`/`update`/domain-specific helpers — this only owns the mechanical part.
  */
 export function useSyncedCollection<T extends { id: string }>(entity: SyncableEntity, queryFn: () => Promise<T[]> | T[]) {
-  const all = ref<T[]>([]) as Ref<T[]>
+  // Shallow: the liveQuery below only ever swaps in a whole new array, so
+  // that swap is the one change worth tracking. A deep ref would wrap every
+  // record (thousands of transactions) in a reactive Proxy on read, for
+  // nothing. The flip side: records are plain objects, never edited in
+  // place. Every change is a new record put to Dexie, which comes back here
+  // as a new array.
+  const all = shallowRef<T[]>([])
   const loaded = ref(false)
   let subscription: { unsubscribe: () => void } | null = null
 
@@ -25,7 +31,8 @@ export function useSyncedCollection<T extends { id: string }>(entity: SyncableEn
   // doc comment: create and update both collapse into one idempotent
   // upsert), so this is derived live from the same queue src/db/sync/outbox.ts
   // drains, scoped to this entity.
-  const pendingIds = ref<Set<string>>(new Set())
+  // Shallow too: always replaced with a new Set, never added to in place.
+  const pendingIds = shallowRef<Set<string>>(new Set())
   let pendingSubscription: { unsubscribe: () => void } | null = null
 
   function isPending(id: string): boolean {

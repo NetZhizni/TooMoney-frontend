@@ -65,11 +65,10 @@ export const useTransactionsStore = defineStore('transactions', () => {
     const current = collection.all.value.find((t) => t.id === id)
     if (!current) return
     const { toOwnerId, ...rest } = patch
-    // `current` comes off the store's reactive `all` array, so its nested
-    // `participantIds` array is a Vue reactive Proxy, not a plain array —
-    // toRaw() unwraps it before it reaches Dexie's `put`, which otherwise
-    // throws DataCloneError trying to structured-clone the Proxy into
-    // IndexedDB (silently rejecting the save with no visible error).
+    // `all` is a shallowRef, so `current` is already a plain object. toRaw()
+    // is a no-op kept as a guard: a reactive Proxy (e.g. its nested
+    // `participantIds`) reaching Dexie's `put` throws DataCloneError, which
+    // silently rejects the save with no visible error.
     const updated: Transaction = { ...toRaw(current), ...rest, updatedAt: Date.now() }
     if (toOwnerId !== undefined) {
       updated.participantIds = participantsFor(authStore.uid!, toOwnerId)

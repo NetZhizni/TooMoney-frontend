@@ -33,9 +33,9 @@ export const useTemplatesStore = defineStore('templates', () => {
     return template
   }
 
-  // toRaw: `current` comes out of a deep ref, so its tagIds would otherwise
-  // still be a reactive Proxy, which Dexie's structured clone refuses (same
-  // reason as stores/transactions.ts's update()).
+  // toRaw: a no-op now that `all` is a shallowRef, kept as a guard: a
+  // reactive Proxy (e.g. its tagIds) is refused by Dexie's structured clone
+  // (same reason as stores/transactions.ts's update()).
   async function update(id: string, patch: Partial<RecurringTemplate>): Promise<void> {
     const current = byId(id)
     if (!current) return
