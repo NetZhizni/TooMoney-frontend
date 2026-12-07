@@ -29,14 +29,30 @@ const accounts = useAccountsStore()
 const categories = useCategoriesStore()
 const tags = useTagsStore()
 const settings = useSettingsStore()
-const form = reactive<OperationsFilters>({ ...props.modelValue })
+/**
+ * A copy to edit, arrays included: a shallow `{ ...filters }` would share the
+ * applied filters' own arrays, so every chip tapped here would re-filter the
+ * list behind before "Apply", and closing without applying would keep it.
+ */
+function copyFilters(filters: OperationsFilters): OperationsFilters {
+  return {
+    ...filters,
+    accountIds: [...filters.accountIds],
+    types: [...filters.types],
+    categoryIds: [...filters.categoryIds],
+    tagIds: [...filters.tagIds],
+  }
+}
+
+// The draft: nothing in it reaches the list until "Apply" (or "Reset all").
+const form = reactive<OperationsFilters>(copyFilters(props.modelValue))
 
 // Stays permanently mounted — re-stage the draft from the committed filters
 // every time it's reopened, so a dismissed-without-applying edit never lingers.
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen) Object.assign(form, props.modelValue)
+    if (isOpen) Object.assign(form, copyFilters(props.modelValue))
   },
 )
 
@@ -77,8 +93,9 @@ function toggleTag(id: string) {
   else form.tagIds.splice(idx, 1)
 }
 
+// Copied out too, so the applied filters never share an array with the draft.
 function apply() {
-  emit('update:modelValue', { ...form })
+  emit('update:modelValue', copyFilters(form))
   emit('close')
 }
 
@@ -91,7 +108,7 @@ function resetAll() {
   form.maxAmount = null
   form.dateFrom = ''
   form.dateTo = ''
-  emit('update:modelValue', { ...form })
+  emit('update:modelValue', copyFilters(form))
   emit('close')
 }
 </script>

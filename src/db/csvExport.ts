@@ -28,10 +28,9 @@ import type { Transaction } from '../types/models'
 // picked manually on import either way, an acceptable trade-off here.
 // Follows Settings → "Формат чисел" (see format.ts), falling back to the
 // text language for 'auto' same as it did before that setting existed.
-// Computed fresh on every export (not once at module load) so a language
-// switch since the last export is picked up — `locale` is a live ref (see
-// i18n/locale.ts), even though `numberFormatSetting` itself is still a
-// plain reload-to-apply setting.
+// Computed fresh on every export (not once at module load) so a change of
+// language or number format since the last export is picked up — both apply
+// live (see i18n/locale.ts and format.ts).
 function csvNumberFormat(): { delimiter: string; decimalSeparator: string } {
   const numberFormatSetting = getNumberFormatSetting()
   const usesCommaDecimal = numberFormatSetting === 'auto' ? locale.value === 'uk' : numberFormatSetting === 'uk' || numberFormatSetting === 'eu'

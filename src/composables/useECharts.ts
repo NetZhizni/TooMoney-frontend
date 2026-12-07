@@ -1,5 +1,6 @@
 import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
 import type { ECharts, EChartsOption } from 'echarts'
+import { formatSettingsKey } from '../utils/format'
 
 /**
  * Thin lifecycle wrapper around ECharts' imperative API, tailored to how
@@ -59,7 +60,10 @@ export function useECharts(el: Ref<HTMLElement | null | undefined>, option: Ref<
   // (built fresh by a `computed`), so a full replace is both simpler and
   // safer than ECharts' default merge, which would otherwise leave stale
   // series/axis config around when a chart switches shape.
-  watch(option, (opt) => {
+  // formatSettingsKey: ECharts calls the option's formatter callbacks itself,
+  // outside any Vue render, so a change of language or number/currency/date
+  // format doesn't recompute `option`; setting it again redraws the labels.
+  watch([option, formatSettingsKey], ([opt]) => {
     chart.value?.setOption(opt, { notMerge: true })
   })
 

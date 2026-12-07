@@ -1,19 +1,21 @@
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { locale, BCP47 } from '../i18n/locale'
 import http from '../api/http'
 
-// Rebuilt by the `watch(locale, …)` near the bottom of this file whenever
-// the app language changes — every other module-level Intl-derived constant
-// below (MONTHS, WEEKDAYS, pluralRules, …) depends on this one value.
-let INTL_LOCALE = BCP47[locale.value]
+// The BCP-47 tag of the app language. Read through `locale.value` on every
+// call (not cached in a variable), so a render or computed that formats
+// something also re-runs when the language changes.
+function intlLocale(): string {
+  return BCP47[locale.value]
+}
 
 /**
  * Best-effort mirror of a device-local preference (number/date/currency
  * format below) to the backend — same fire-and-forget PATCH /settings as
  * stores/settings.ts's own `persist()` for baseCurrency/theme, just called
- * from here instead since these three stay plain localStorage+reload
- * settings, not part of that Pinia store (see the comment above each
- * setting's own section for why). Purely so the choice survives a fresh
+ * from here instead since these three stay plain localStorage settings, not
+ * part of that Pinia store (see the comment above each setting's own
+ * section for why). Purely so the choice survives a fresh
  * login elsewhere — see `seedFormatSettingsFromBackend` below, which is what
  * actually reads it back; the value THIS device renders with always comes
  * from localStorage, never from this call's (or any network call's) result.
@@ -56,10 +58,12 @@ function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): In
 // A pure grouping/decimal-separator preference, independent of the app's
 // text language (`locale` above) — someone reading the English UI may still
 // want "1 234,56" amounts, or vice versa. 'auto' (the default) just follows
-// the current `locale`, same as before this setting existed. Persisted like
-// `i18n/locale.ts`'s own setting: localStorage + a reload to apply, since
-// every consumer (formatMoney, this file's own module-load-time constants)
-// reads it once as a plain value rather than something reactive.
+// the current `locale`, same as before this setting existed. Persisted in
+// localStorage, and applied live like `i18n/locale.ts`'s own setting: each
+// of the three settings in this file is a ref that formatMoney/formatDate
+// read, so every render or computed that formats something re-runs when one
+// changes. Code that formats outside a render (ECharts' formatter callbacks)
+// watches `formatSettingsKey()` instead.
 
 export type NumberFormatStyle = 'auto' | 'uk' | 'us' | 'eu'
 
@@ -72,30 +76,38 @@ const NUMBER_FORMAT_LOCALE: Record<Exclude<NumberFormatStyle, 'auto'>, string> =
 
 const NUMBER_FORMAT_STORAGE_KEY = 'toomoney:numberFormat'
 
-export function getNumberFormatSetting(): NumberFormatStyle {
+function isNumberFormatStyle(value: unknown): value is Exclude<NumberFormatStyle, 'auto'> {
+  return value === 'uk' || value === 'us' || value === 'eu'
+}
+
+function readNumberFormatSetting(): NumberFormatStyle {
   try {
     const raw = localStorage.getItem(NUMBER_FORMAT_STORAGE_KEY)
-    return raw === 'uk' || raw === 'us' || raw === 'eu' ? raw : 'auto'
+    return isNumberFormatStyle(raw) ? raw : 'auto'
   } catch {
     return 'auto'
   }
 }
 
+const numberFormatSetting = ref<NumberFormatStyle>(readNumberFormatSetting())
+
+export function getNumberFormatSetting(): NumberFormatStyle {
+  return numberFormatSetting.value
+}
+
 export function setNumberFormatSetting(next: NumberFormatStyle): void {
+  numberFormatSetting.value = next
   try {
     if (next === 'auto') localStorage.removeItem(NUMBER_FORMAT_STORAGE_KEY)
     else localStorage.setItem(NUMBER_FORMAT_STORAGE_KEY, next)
   } catch {
-    // Storage unavailable — the reload still falls back to 'auto', just won't remember the choice.
+    // Storage unavailable — applies for this session, just won't be remembered.
   }
   persistDeviceSetting({ numberFormat: next })
-  location.reload()
 }
 
-const numberFormatSetting = getNumberFormatSetting()
-
 function numberFormatLocale(style: NumberFormatStyle): string {
-  return style === 'auto' ? INTL_LOCALE : NUMBER_FORMAT_LOCALE[style]
+  return style === 'auto' ? intlLocale() : NUMBER_FORMAT_LOCALE[style]
 }
 
 // ---------- Currency display (Settings → "Формат валюти") ----------
@@ -112,27 +124,36 @@ export type CurrencyDisplayStyle = 'symbol' | 'narrowSymbol' | 'code' | 'name'
 
 const CURRENCY_DISPLAY_STORAGE_KEY = 'toomoney:currencyDisplay'
 
-export function getCurrencyDisplaySetting(): CurrencyDisplayStyle {
+/** A stored (non-default) currency display; 'narrowSymbol' is the default, so it's never stored. */
+function isStoredCurrencyDisplay(value: unknown): value is Exclude<CurrencyDisplayStyle, 'narrowSymbol'> {
+  return value === 'symbol' || value === 'code' || value === 'name'
+}
+
+function readCurrencyDisplaySetting(): CurrencyDisplayStyle {
   try {
     const raw = localStorage.getItem(CURRENCY_DISPLAY_STORAGE_KEY)
-    return raw === 'symbol' || raw === 'code' || raw === 'name' ? raw : 'narrowSymbol'
+    return isStoredCurrencyDisplay(raw) ? raw : 'narrowSymbol'
   } catch {
     return 'narrowSymbol'
   }
 }
 
+const currencyDisplaySetting = ref<CurrencyDisplayStyle>(readCurrencyDisplaySetting())
+
+export function getCurrencyDisplaySetting(): CurrencyDisplayStyle {
+  return currencyDisplaySetting.value
+}
+
 export function setCurrencyDisplaySetting(next: CurrencyDisplayStyle): void {
+  currencyDisplaySetting.value = next
   try {
     if (next === 'narrowSymbol') localStorage.removeItem(CURRENCY_DISPLAY_STORAGE_KEY)
     else localStorage.setItem(CURRENCY_DISPLAY_STORAGE_KEY, next)
   } catch {
-    // Storage unavailable — the reload still falls back to 'narrowSymbol', just won't remember the choice.
+    // Storage unavailable — applies for this session, just won't be remembered.
   }
   persistDeviceSetting({ currencyDisplay: next })
-  location.reload()
 }
-
-const currencyDisplaySetting = getCurrencyDisplaySetting()
 
 /**
  * The cached formatter behind formatMoneyAs. Its key spells out the locale and
@@ -171,11 +192,11 @@ export function formatMoneyAs(
   style: NumberFormatStyle,
   opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {},
 ): string {
-  return moneyFormat(numberFormatLocale(style), currency, opts.currencyDisplay ?? currencyDisplaySetting, !!opts.signed).format(amount)
+  return moneyFormat(numberFormatLocale(style), currency, opts.currencyDisplay ?? currencyDisplaySetting.value, !!opts.signed).format(amount)
 }
 
 export function formatMoney(amount: number, currency: string, opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {}): string {
-  return formatMoneyAs(amount, currency, numberFormatSetting, opts)
+  return formatMoneyAs(amount, currency, numberFormatSetting.value, opts)
 }
 
 /**
@@ -189,8 +210,8 @@ export function formatMoney(amount: number, currency: string, opts: { signed?: b
  * the same currency/opts.
  */
 export function currencyDisplayText(currency: string, opts: { currencyDisplay?: CurrencyDisplayStyle | null } = {}): string {
-  const locale = numberFormatLocale(numberFormatSetting)
-  const currencyDisplay = opts.currencyDisplay ?? currencyDisplaySetting
+  const locale = numberFormatLocale(numberFormatSetting.value)
+  const currencyDisplay = opts.currencyDisplay ?? currencyDisplaySetting.value
   const parts = cachedFormatter(`currency|${locale}|${currency}|${currencyDisplay}`, () =>
     new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay }),
   ).formatToParts(0)
@@ -209,27 +230,46 @@ export type DateFormatStyle = 'iso' | 'dmy' | 'mdy'
 
 const DATE_FORMAT_STORAGE_KEY = 'toomoney:dateFormat'
 
-export function getDateFormatSetting(): DateFormatStyle {
+function isStoredDateFormat(value: unknown): value is Exclude<DateFormatStyle, 'iso'> {
+  return value === 'dmy' || value === 'mdy'
+}
+
+function readDateFormatSetting(): DateFormatStyle {
   try {
     const raw = localStorage.getItem(DATE_FORMAT_STORAGE_KEY)
-    return raw === 'dmy' || raw === 'mdy' ? raw : 'iso'
+    return isStoredDateFormat(raw) ? raw : 'iso'
   } catch {
     return 'iso'
   }
 }
 
+const dateFormatSetting = ref<DateFormatStyle>(readDateFormatSetting())
+
+export function getDateFormatSetting(): DateFormatStyle {
+  return dateFormatSetting.value
+}
+
 export function setDateFormatSetting(next: DateFormatStyle): void {
+  dateFormatSetting.value = next
   try {
     if (next === 'iso') localStorage.removeItem(DATE_FORMAT_STORAGE_KEY)
     else localStorage.setItem(DATE_FORMAT_STORAGE_KEY, next)
   } catch {
-    // Storage unavailable — falls back to 'iso', just won't remember the choice.
+    // Storage unavailable — applies for this session, just won't be remembered.
   }
   persistDeviceSetting({ dateFormat: next })
-  location.reload()
 }
 
-const dateFormatSetting = getDateFormatSetting()
+/**
+ * Changes whenever any setting the formatters in this file read does: the
+ * app language, the number format, the currency display or the date format.
+ * Renders and computeds pick those changes up on their own; this is for code
+ * that formats outside of them and has to redraw itself, such as ECharts'
+ * formatter callbacks (see composables/useECharts.ts).
+ */
+export function formatSettingsKey(): string {
+  return `${locale.value}|${numberFormatSetting.value}|${currencyDisplaySetting.value}|${dateFormatSetting.value}`
+}
 
 /**
  * One-time adoption of this profile's backend-synced number/date/currency
@@ -241,41 +281,29 @@ const dateFormatSetting = getDateFormatSetting()
  * choice always wins — including one that happens to equal the default,
  * since choosing a setting's default value also clears its key (see each
  * setter above), the same ambiguity `i18n/locale.ts`'s own setting already
- * accepts. Returns whether anything was adopted, so the caller can reload
- * the page once for all three instead of once per field.
+ * accepts. An adopted value applies live, like a choice made in Settings.
  */
 export function seedFormatSettingsFromBackend(settings: {
   numberFormat?: string | null
   dateFormat?: string | null
   currencyDisplay?: string | null
-}): boolean {
-  let changed = false
+}): void {
   try {
-    if (
-      (settings.numberFormat === 'uk' || settings.numberFormat === 'us' || settings.numberFormat === 'eu') &&
-      localStorage.getItem(NUMBER_FORMAT_STORAGE_KEY) === null
-    ) {
+    if (isNumberFormatStyle(settings.numberFormat) && localStorage.getItem(NUMBER_FORMAT_STORAGE_KEY) === null) {
       localStorage.setItem(NUMBER_FORMAT_STORAGE_KEY, settings.numberFormat)
-      changed = true
+      numberFormatSetting.value = settings.numberFormat
     }
-    if (
-      (settings.dateFormat === 'dmy' || settings.dateFormat === 'mdy') &&
-      localStorage.getItem(DATE_FORMAT_STORAGE_KEY) === null
-    ) {
+    if (isStoredDateFormat(settings.dateFormat) && localStorage.getItem(DATE_FORMAT_STORAGE_KEY) === null) {
       localStorage.setItem(DATE_FORMAT_STORAGE_KEY, settings.dateFormat)
-      changed = true
+      dateFormatSetting.value = settings.dateFormat
     }
-    if (
-      (settings.currencyDisplay === 'symbol' || settings.currencyDisplay === 'code' || settings.currencyDisplay === 'name') &&
-      localStorage.getItem(CURRENCY_DISPLAY_STORAGE_KEY) === null
-    ) {
+    if (isStoredCurrencyDisplay(settings.currencyDisplay) && localStorage.getItem(CURRENCY_DISPLAY_STORAGE_KEY) === null) {
       localStorage.setItem(CURRENCY_DISPLAY_STORAGE_KEY, settings.currencyDisplay)
-      changed = true
+      currencyDisplaySetting.value = settings.currencyDisplay
     }
   } catch {
     // Storage unavailable — nothing to seed, this device just keeps its defaults.
   }
-  return changed
 }
 
 /** `style` overrides the current date-format setting — same preview role as `formatMoneyAs`. */
@@ -290,14 +318,14 @@ export function formatDateAs(date: Date | number, style: DateFormatStyle): strin
 }
 
 export function formatDate(date: Date | number): string {
-  return formatDateAs(date, dateFormatSetting)
+  return formatDateAs(date, dateFormatSetting.value)
 }
 
 const MONTH_REF_DATES = Array.from({ length: 12 }, (_, i) => new Date(2020, i, 1))
 const WEEKDAY_REF_DATES = Array.from({ length: 7 }, (_, i) => new Date(2020, 0, 5 + i)) // 5 Jan 2020 was a Sunday — Sunday-first, index = Date#getDay()
 
 function buildMonths(): string[] {
-  const formatter = dateTimeFormat(INTL_LOCALE, { month: 'long' })
+  const formatter = dateTimeFormat(intlLocale(), { month: 'long' })
   return MONTH_REF_DATES.map((d) => formatter.format(d))
 }
 
@@ -308,7 +336,7 @@ function buildMonths(): string[] {
  * just undotted (a no-op for locales, like en, whose short months have no dot).
  */
 function buildMonthsShort(): string[] {
-  const formatter = dateTimeFormat(INTL_LOCALE, { month: 'short' })
+  const formatter = dateTimeFormat(intlLocale(), { month: 'short' })
   return MONTH_REF_DATES.map((d) => {
     const raw = formatter.format(d).replace('.', '')
     return raw.charAt(0).toUpperCase() + raw.slice(1)
@@ -317,18 +345,18 @@ function buildMonthsShort(): string[] {
 
 /** Genitive case in uk ("5 квітня"); same as `buildMonths` for locales (like en) with no genitive month form. */
 function buildMonthsGenitive(): string[] {
-  const formatter = dateTimeFormat(INTL_LOCALE, { day: 'numeric', month: 'long' })
+  const formatter = dateTimeFormat(intlLocale(), { day: 'numeric', month: 'long' })
   return MONTH_REF_DATES.map((d) => formatter.formatToParts(d).find((p) => p.type === 'month')!.value)
 }
 
 function buildWeekdays(): string[] {
-  const formatter = dateTimeFormat(INTL_LOCALE, { weekday: 'long' })
+  const formatter = dateTimeFormat(intlLocale(), { weekday: 'long' })
   return WEEKDAY_REF_DATES.map((d) => formatter.format(d))
 }
 
 /** Dot-stripped like `buildMonthsShort`. */
 function buildWeekdaysShort(): string[] {
-  const formatter = dateTimeFormat(INTL_LOCALE, { weekday: 'short' })
+  const formatter = dateTimeFormat(intlLocale(), { weekday: 'short' })
   return WEEKDAY_REF_DATES.map((d) => {
     const raw = formatter.format(d).replace('.', '')
     return raw.charAt(0).toUpperCase() + raw.slice(1)
@@ -375,23 +403,22 @@ export function fullDateLabel(date: Date): string {
 
 type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>>
 
-let pluralRules = new Intl.PluralRules(INTL_LOCALE)
+let pluralRules = new Intl.PluralRules(intlLocale())
 
 /** Picks the right plural form for `n` under the current locale's CLDR rules (uk: one/few/many; en: one/other). */
 export function pluralize(n: number, forms: PluralForms): string {
   return forms[pluralRules.select(n)] ?? forms.other ?? ''
 }
 
-// Re-derives every INTL_LOCALE-dependent constant above the instant the app
+// Re-derives every locale-dependent constant above the instant the app
 // language changes — `flush: 'sync'` so it runs immediately on
 // `locale.value = …` (i18n/locale.ts's `setLocaleSetting`), not batched
 // into the next microtask, closing any gap where a render could read a
 // stale MONTHS/pluralRules between the assignment and this update.
 watch(
   locale,
-  (loc) => {
-    INTL_LOCALE = BCP47[loc]
-    pluralRules = new Intl.PluralRules(INTL_LOCALE)
+  () => {
+    pluralRules = new Intl.PluralRules(intlLocale())
     MONTHS.splice(0, MONTHS.length, ...buildMonths())
     MONTHS_SHORT.splice(0, MONTHS_SHORT.length, ...buildMonthsShort())
     MONTHS_GENITIVE.splice(0, MONTHS_GENITIVE.length, ...buildMonthsGenitive())
@@ -455,7 +482,7 @@ export function dateKey(date: Date | number): string {
 export function dayMonthShort(date: Date | number): string {
   const d = typeof date === 'number' ? new Date(date) : date
   const withYear = d.getFullYear() !== new Date().getFullYear()
-  return dateTimeFormat(INTL_LOCALE, { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
+  return dateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
 }
 
 /** dateKey's inverse: 'YYYY-MM-DD' as local midnight of that day (unlike `new Date(key)`, which reads it as UTC). */

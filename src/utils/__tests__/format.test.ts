@@ -1,13 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { computed } from 'vue'
 import type { CurrencyDisplayStyle, NumberFormatStyle } from '../format'
 
 // utils/format.ts pulls in the http client and the locale module, which touch
 // `window` on import — stub them, as the other format-dependent tests do.
-vi.mock('../../api/http', () => ({ default: { patch: vi.fn() } }))
+vi.mock('../../api/http', () => ({ default: { patch: vi.fn(async () => ({})) } }))
 vi.mock('../../i18n/locale', async () => ({ locale: (await import('vue')).ref('uk'), BCP47: { uk: 'uk-UA', en: 'en-US' } }))
 
 const { locale } = await import('../../i18n/locale')
+const { default: http } = await import('../../api/http')
 const format = await import('../format')
+
+/** A Map-backed localStorage (Node has none), for the tests that read or write saved settings. */
+function stubStorage(saved: Map<string, string>) {
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key),
+  })
+}
 
 afterEach(() => {
   locale.value = 'uk'
@@ -162,19 +173,90 @@ describe('date labels', () => {
   })
 })
 
-describe('saved format settings', () => {
-  it('apply after the reload that saving them triggers', async () => {
-    const saved = new Map([
+describe('format settings', () => {
+  afterEach(() => {
+    format.setNumberFormatSetting('auto')
+    format.setCurrencyDisplaySetting('narrowSymbol')
+    format.setDateFormatSetting('iso')
+    vi.unstubAllGlobals()
+    vi.mocked(http.patch).mockClear()
+  })
+
+  it('apply live, with no page reload, and are saved and mirrored to the backend', () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    const saved = new Map<string, string>()
+    stubStorage(saved)
+    // Computeds stand in for any render that formats an amount or a date.
+    const amount = computed(() => format.formatMoney(-1234.5, 'EUR', { signed: true }))
+    const symbol = computed(() => format.currencyDisplayText('EUR'))
+    const date = computed(() => format.formatDate(new Date(2026, 3, 5)))
+    expect(amount.value).toBe(uncachedMoney(-1234.5, 'EUR', 'uk-UA', 'narrowSymbol', true))
+    expect(date.value).toBe('2026-04-05')
+
+    format.setNumberFormatSetting('us')
+    expect(amount.value).toBe(uncachedMoney(-1234.5, 'EUR', 'en-US', 'narrowSymbol', true))
+    format.setCurrencyDisplaySetting('code')
+    expect(amount.value).toBe(uncachedMoney(-1234.5, 'EUR', 'en-US', 'code', true))
+    expect(symbol.value).toBe(uncachedCurrencyText('EUR', 'en-US', 'code'))
+    format.setDateFormatSetting('dmy')
+    expect(date.value).toBe('05.04.2026')
+
+    expect(reload).not.toHaveBeenCalled()
+    expect(format.getNumberFormatSetting()).toBe('us')
+    expect([...saved]).toEqual([
       ['toomoney:numberFormat', 'us'],
       ['toomoney:currencyDisplay', 'code'],
+      ['toomoney:dateFormat', 'dmy'],
     ])
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => saved.get(key) ?? null,
-      setItem: (key: string, value: string) => saved.set(key, value),
-      removeItem: (key: string) => saved.delete(key),
-    })
+    expect(http.patch).toHaveBeenCalledWith('/settings', { numberFormat: 'us' })
+    expect(http.patch).toHaveBeenCalledWith('/settings', { currencyDisplay: 'code' })
+    expect(http.patch).toHaveBeenCalledWith('/settings', { dateFormat: 'dmy' })
+  })
+
+  it("follows a language switch under 'auto'", () => {
+    const amount = computed(() => format.formatMoney(1234.5, 'USD'))
+    expect(amount.value).toBe(uncachedMoney(1234.5, 'USD', 'uk-UA', 'narrowSymbol'))
+    locale.value = 'en'
+    expect(amount.value).toBe(uncachedMoney(1234.5, 'USD', 'en-US', 'narrowSymbol'))
+  })
+
+  it('changes formatSettingsKey with each setting and the language', () => {
+    const keys = new Set([format.formatSettingsKey()])
+    format.setNumberFormatSetting('eu')
+    keys.add(format.formatSettingsKey())
+    format.setCurrencyDisplaySetting('name')
+    keys.add(format.formatSettingsKey())
+    format.setDateFormatSetting('mdy')
+    keys.add(format.formatSettingsKey())
+    locale.value = 'en'
+    keys.add(format.formatSettingsKey())
+    expect(keys.size).toBe(5)
+  })
+
+  it("adopts the profile's settings from the backend live, only where this device has none saved", () => {
+    const saved = new Map([['toomoney:dateFormat', 'iso-by-hand']])
+    stubStorage(saved)
+    const amount = computed(() => format.formatMoney(1234.5, 'EUR'))
+    format.seedFormatSettingsFromBackend({ numberFormat: 'eu', dateFormat: 'dmy', currencyDisplay: 'code' })
+    expect(amount.value).toBe(uncachedMoney(1234.5, 'EUR', 'de-DE', 'code'))
+    expect(saved.get('toomoney:numberFormat')).toBe('eu')
+    // A key this device already has is its own choice, and wins.
+    expect(format.getDateFormatSetting()).toBe('iso')
+    expect(saved.get('toomoney:dateFormat')).toBe('iso-by-hand')
+  })
+})
+
+describe('saved format settings', () => {
+  it('are read when the app loads', async () => {
+    stubStorage(
+      new Map([
+        ['toomoney:numberFormat', 'us'],
+        ['toomoney:currencyDisplay', 'code'],
+      ]),
+    )
     try {
-      // A fresh module load stands in for the page reload.
+      // A fresh module load stands in for opening the app.
       vi.resetModules()
       const reloaded = await import('../format')
       expect(reloaded.getNumberFormatSetting()).toBe('us')

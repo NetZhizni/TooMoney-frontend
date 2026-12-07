@@ -192,12 +192,15 @@ export function setLocaleSetting(next: LocaleSetting): void {
  * and same caller (stores/auth.ts, after every GET /api/auth/me) as
  * format.ts's `seedFormatSettingsFromBackend`, which this mirrors; kept
  * separate only because it lives in this file's own module (`locale`,
- * `STORAGE_KEY`) rather than format.ts's.
+ * `STORAGE_KEY`) rather than format.ts's. Applies live, like
+ * `setLocaleSetting`; returns whether it did, so the caller can await the
+ * new language's strings.
  */
 export function seedLocaleSettingFromBackend(language: string | null | undefined): boolean {
   try {
     if (language && isLocale(language) && localStorage.getItem(STORAGE_KEY) === null) {
       localStorage.setItem(STORAGE_KEY, language)
+      locale.value = language
       return true
     }
   } catch {

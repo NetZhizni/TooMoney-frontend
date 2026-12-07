@@ -32,7 +32,7 @@
         ]
       },
       {
-        "source": "/(assets|js|chunk)/**",
+        "source": "/@(assets|js|chunk)/**",
         "headers": [
           {
             "key": "Cache-Control",

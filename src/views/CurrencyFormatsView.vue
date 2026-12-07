@@ -20,8 +20,9 @@ import { t } from '../i18n'
 
 // Base currency plus the number/date/currency-display format pickers (see
 // utils/format.ts), reached from SettingsModal's "Валюта і формати" entry.
-// The three format settings are per-device and reload the page to apply —
-// which lands back on this same page, so the new choice shows up right here.
+// The three format settings are per-device and apply live: the getters read
+// reactive settings, so these computeds, and every amount and date on
+// screen, follow a new choice straight away.
 
 const settings = useSettingsStore()
 
@@ -29,9 +30,9 @@ const showCurrencyPicker = ref(false)
 const showNumberFormatPicker = ref(false)
 const showDateFormatPicker = ref(false)
 const showCurrencyDisplayPicker = ref(false)
-const numberFormatSetting = ref<NumberFormatStyle>(getNumberFormatSetting())
-const dateFormatSetting = ref<DateFormatStyle>(getDateFormatSetting())
-const currencyDisplaySetting = ref<CurrencyDisplayStyle>(getCurrencyDisplaySetting())
+const numberFormatSetting = computed(getNumberFormatSetting)
+const dateFormatSetting = computed(getDateFormatSetting)
+const currencyDisplaySetting = computed(getCurrencyDisplaySetting)
 
 const PREVIEW_AMOUNT = 1234.56
 const numberFormatOptions = computed<ListOption[]>(() => [

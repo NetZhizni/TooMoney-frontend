@@ -70,8 +70,8 @@ export default defineConfig({
         // shell so client-side routing keeps working offline.
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-        // The @mdi/js icon vendor chunk (full icon set, for the searchable
-        // icon picker) is a large but well-compressing ~2.9MB — raise the
+        // The @mdi/js icons chunk (full icon set, for the searchable icon
+        // picker) is a large but well-compressing ~2.7MB — raise the
         // precache limit so it isn't silently skipped from offline caching.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
@@ -105,9 +105,9 @@ export default defineConfig({
   },
   build: {
     // The @mdi/js icon set is imported in full (for the searchable icon picker),
-    // which produces one intentionally large, well-compressing vendor chunk.
+    // which produces one intentionally large, well-compressing chunk (~2.7MB).
     chunkSizeWarningLimit: 3200,
-    rollupOptions: {
+    rolldownOptions: {
       // Content hashes only, so a file keeps its URL until its content
       // changes: a deploy then makes the service worker re-download just the
       // files that changed, not the whole precache.
@@ -115,6 +115,20 @@ export default defineConfig({
         entryFileNames: 'js/[name]-[hash].js',
         chunkFileNames: 'chunk/[hash].js',
         assetFileNames: 'assets/[hash][extname]',
+        // Dependencies out of the entry chunk, into chunks of their own. The
+        // entry changes on every deploy (it holds the router, which names
+        // every lazy chunk by its hash), and everything that was bundled
+        // into it changed with it; these chunks keep their URLs until the
+        // dependency itself is upgraded. `entriesAware` sorts the vendor
+        // modules by which entries use them, so a library only a lazy route
+        // needs (echarts) stays in a lazy chunk instead of joining the ones
+        // loaded at startup.
+        codeSplitting: {
+          groups: [
+            { name: 'icons', test: /[\\/]node_modules[\\/]@mdi[\\/]js[\\/]/, priority: 2 },
+            { name: 'vendor', test: /[\\/]node_modules[\\/]/, priority: 1, entriesAware: true },
+          ],
+        },
       },
     },
   },

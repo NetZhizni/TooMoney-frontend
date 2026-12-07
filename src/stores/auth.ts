@@ -6,7 +6,7 @@ import { getFirebaseAuth, googleProvider } from '../firebase'
 import http from '../api/http'
 import { db } from '../db/schema'
 import { startAutoSync } from '../db/sync'
-import { t } from '../i18n'
+import { locale, preloadLocale, t } from '../i18n'
 import { seedFormatSettingsFromBackend } from '../utils/format'
 import { seedLocaleSettingFromBackend } from '../i18n/locale'
 import type { AppSettings, Profile } from '../types/models'
@@ -108,13 +108,11 @@ export const useAuthStore = defineStore('auth', () => {
         // currency-display preference on a device that never chose one of
         // its own (see the seed functions' own doc comments) — a no-op after
         // the first successful login here, since that already fills in the
-        // localStorage key each one checks for.
-        const changedFormat = seedFormatSettingsFromBackend(s)
-        const changedLocale = seedLocaleSettingFromBackend(s.language)
-        if (changedFormat || changedLocale) {
-          location.reload()
-          return
-        }
+        // localStorage key each one checks for. Applied live, no reload: the
+        // new language's strings are awaited here, before `ready` lets the
+        // data load (and seedDefaultsIfEmpty name the default categories).
+        seedFormatSettingsFromBackend(s)
+        if (seedLocaleSettingFromBackend(s.language)) await preloadLocale(locale.value)
       }
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 403) {
