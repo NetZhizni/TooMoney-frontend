@@ -26,6 +26,13 @@ const props = defineProps<{
   category?: Category | null
   defaultKind?: CategoryKind
   defaultParentId?: string | null
+  // Starting name and icon of a NEW category — what a receipt scan suggests
+  // for a line no category fits (see ReceiptEditModal.vue's "Створити").
+  defaultName?: string
+  defaultIcon?: string
+  // Opened over another `top` sheet (ReceiptEditModal.vue) — this form and
+  // every picker it opens go on top as well. See Modal.vue's `top`.
+  top?: boolean
 }>()
 
 const emit = defineEmits<{ close: []; saved: [Category]; deleted: []; archived: [] }>()
@@ -39,10 +46,10 @@ const isEdit = computed(() => !!props.category)
 // stays permanently mounted — see the `open` watch below.
 function buildForm() {
   return {
-    name: props.category?.name ?? '',
+    name: props.category?.name ?? props.defaultName ?? '',
     kind: props.category?.kind ?? props.defaultKind ?? 'expense',
     parentId: props.category?.parentId ?? props.defaultParentId ?? null,
-    icon: props.category?.icon ?? 'mdiShapeOutline',
+    icon: props.category?.icon ?? props.defaultIcon ?? 'mdiShapeOutline',
     color: props.category?.color ?? '#2a78d6',
     currency: props.category?.currency ?? settings.baseCurrency,
     currencyDisplay: (props.category?.currencyDisplay ?? 'base') as CurrencyDisplayFormValue,
@@ -239,7 +246,7 @@ function toggleParent(id: string | null) {
 </script>
 
 <template>
-  <Modal :open="open" :title="isEdit ? t('categories.form.editTitle') : t('categories.form.newTitle')" @close="emit('close')">
+  <Modal :open="open" :title="isEdit ? t('categories.form.editTitle') : t('categories.form.newTitle')" :top="top" @close="emit('close')">
     <button type="button" class="icon-preview" :aria-label="t('categories.form.editIconColor')" @click="showIconColorPicker = true">
       <span class="icon-preview-inner">
         <IconCircle :icon="form.icon" :color="form.color" :size="72" />
@@ -337,6 +344,7 @@ function toggleParent(id: string | null) {
 
   <IconColorPickerModal
     :open="showIconColorPicker"
+    :top="top"
     :icon="form.icon"
     :color="form.color"
     @update:icon="(v) => (form.icon = v)"
@@ -356,6 +364,7 @@ function toggleParent(id: string | null) {
 
   <CurrencyPickerModal
     :open="showCurrencyPicker"
+    :top="top"
     :selected="form.currency"
     :title="t('categories.form.currencyLabel')"
     @close="showCurrencyPicker = false"
@@ -364,6 +373,7 @@ function toggleParent(id: string | null) {
 
   <OptionListModal
     :open="showCurrencyDisplayPicker"
+    :top="top"
     :title="t('categories.form.currencyDisplayLabel')"
     :options="currencyDisplayOptions"
     :selected="form.currencyDisplay"

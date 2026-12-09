@@ -6,6 +6,8 @@ import MdiIcon from '../common/MdiIcon.vue'
 import { useTransactionsStore } from '../../stores/transactions'
 import { useCategoriesStore } from '../../stores/categories'
 import { useAccountsStore } from '../../stores/accounts'
+import { useAllAccountsStore } from '../../stores/allAccounts'
+import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../../utils/transferAnalytics'
 import { isMergeable } from '../../utils/receiptMerge'
 import { dateKey, formatMoney } from '../../utils/format'
 import { t } from '../../i18n'
@@ -20,7 +22,9 @@ import type { Transaction } from '../../types/models'
  * page (see utils/receiptMerge.ts). Multi-select via checkbox, confirmed at
  * once; ReceiptEditModal decides what to do with the picked ids (attach
  * immediately for an already-existing chek, stage locally for one still being
- * created — see its own onOperationsPicked()).
+ * created — see its own onOperationsPicked()). Transfers out of the account
+ * and into it are offered too, as parts of the receipt's payment: change
+ * handed back, or a part paid from another account.
  */
 const props = defineProps<{ open: boolean; accountId: string; dateKeyVal: string; excludeIds: string[] }>()
 const emit = defineEmits<{ close: []; confirm: [string[]] }>()
@@ -28,6 +32,7 @@ const emit = defineEmits<{ close: []; confirm: [string[]] }>()
 const transactions = useTransactionsStore()
 const categories = useCategoriesStore()
 const accounts = useAccountsStore()
+const allAccounts = useAllAccountsStore()
 
 // Every candidate below shares this same `accountId` (see the doc comment
 // above) — its own Settings → "Формат валюти" override, if any, for the
@@ -47,31 +52,41 @@ watch(
 const candidates = computed<Transaction[]>(() =>
   transactions.all.filter(
     (tx) =>
-      tx.accountId === props.accountId &&
+      (tx.accountId === props.accountId || (tx.type === 'transfer' && tx.toAccountId === props.accountId)) &&
       dateKey(tx.date) === props.dateKeyVal &&
       !props.excludeIds.includes(tx.id) &&
       isMergeable(transactions.all, tx),
   ),
 )
 
-function toggle(id: string) {
+function toggle(tx: Transaction) {
   const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
+  if (next.has(tx.id)) next.delete(tx.id)
+  else next.add(tx.id)
   selected.value = next
 }
 
+/** The other account of a transfer: where the change went, or where a part was paid from. */
+function counterpart(tx: Transaction) {
+  return allAccounts.byId(tx.accountId === props.accountId ? tx.toAccountId : tx.accountId)
+}
+const isIncoming = (tx: Transaction) => tx.type === 'transfer' && tx.accountId !== props.accountId
+
+// A transfer shows its other account, as the operations list does.
 function itemIcon(tx: Transaction): string {
+  if (tx.type === 'transfer') return counterpart(tx)?.icon ?? TRANSFER_CATEGORY_ICON
   const sub = categories.byId(tx.subcategoryId ?? undefined)
   const cat = categories.byId(tx.categoryId ?? undefined)
   return sub?.icon ?? cat?.icon ?? 'mdiHelpCircleOutline'
 }
 function itemColor(tx: Transaction): string {
+  if (tx.type === 'transfer') return counterpart(tx)?.color ?? TRANSFER_CATEGORY_COLOR
   const sub = categories.byId(tx.subcategoryId ?? undefined)
   const cat = categories.byId(tx.categoryId ?? undefined)
   return sub?.color ?? cat?.color ?? '#9a9a9e'
 }
 function itemTitle(tx: Transaction): string {
+  if (tx.type === 'transfer') return counterpart(tx)?.name ?? '—'
   const sub = categories.byId(tx.subcategoryId ?? undefined)
   const cat = categories.byId(tx.categoryId ?? undefined)
   return cat ? (sub ? `${cat.name} (${sub.name})` : cat.name) : '—'
@@ -91,7 +106,7 @@ function confirm() {
     </div>
 
     <div v-else class="op-list compact-rows">
-      <button v-for="tx in candidates" :key="tx.id" type="button" class="op-row" @click="toggle(tx.id)">
+      <button v-for="tx in candidates" :key="tx.id" type="button" class="op-row" @click="toggle(tx)">
         <MdiIcon
           :name="selected.has(tx.id) ? 'mdiCheckCircle' : 'mdiCircleOutline'"
           :size="20"
@@ -100,10 +115,13 @@ function confirm() {
         <IconCircle :icon="itemIcon(tx)" :color="itemColor(tx)" :size="36" />
         <span class="row-text">
           <span class="row-title">{{ itemTitle(tx) }}</span>
+          <span v-if="tx.type === 'transfer'" class="row-sub">{{ t('transactions.form.typeTransfer') }}</span>
           <span v-if="tx.note" class="row-note">{{ tx.note }}</span>
         </span>
+        <!-- The receipt's account's side: a part paid into it in its own currency. -->
         <span class="row-amount" :class="tx.type">
-          {{ tx.type === 'income' ? '+' : '-' }}{{ formatMoney(tx.amount, tx.currency, { currencyDisplay: accountCurrencyDisplay }) }}
+          <template v-if="isIncoming(tx)">+{{ formatMoney(tx.toAmount ?? tx.amount, tx.toCurrency ?? tx.currency, { currencyDisplay: accountCurrencyDisplay }) }}</template>
+          <template v-else>{{ tx.type === 'income' ? '+' : '-' }}{{ formatMoney(tx.amount, tx.currency, { currencyDisplay: accountCurrencyDisplay }) }}</template>
         </span>
       </button>
     </div>

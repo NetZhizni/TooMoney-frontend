@@ -320,6 +320,7 @@
     :preset-type="popups.transactionForm.presetType"
     :preset-date="popups.transactionForm.presetDate"
     :preset-tag-ids="popups.transactionForm.presetTagIds"
+    :preset-receipt-id="popups.transactionForm.presetReceiptId"
     :occurrence="popups.transactionForm.occurrence"
     @close="popups.closeTransactionForm()"
     @saved="popups.closeTransactionForm()"

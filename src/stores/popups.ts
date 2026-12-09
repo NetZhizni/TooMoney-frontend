@@ -37,6 +37,9 @@ export const usePopupsStore = defineStore('popups', () => {
     // Booking a due occurrence of a recurring template — see
     // TransactionFormModal.vue's `occurrence` prop.
     presetTagIds?: string[]
+    // "Додати операцію" on a receipt that's still short of its total (see
+    // ReceiptGroupCard.vue): the new operation joins that receipt.
+    presetReceiptId?: string | null
     occurrence?: { templateId: string; date: number } | null
   }>({
     open: false,
@@ -51,6 +54,7 @@ export const usePopupsStore = defineStore('popups', () => {
     presetType: undefined,
     presetDate: undefined,
     presetTagIds: undefined,
+    presetReceiptId: null,
     occurrence: null,
   })
 
@@ -67,6 +71,7 @@ export const usePopupsStore = defineStore('popups', () => {
       presetType?: TransactionType
       presetDate?: number
       presetTagIds?: string[]
+      presetReceiptId?: string | null
       occurrence?: { templateId: string; date: number } | null
     } = {},
   ) {
@@ -81,6 +86,7 @@ export const usePopupsStore = defineStore('popups', () => {
     transactionForm.presetType = opts.presetType
     transactionForm.presetDate = opts.presetDate
     transactionForm.presetTagIds = opts.presetTagIds
+    transactionForm.presetReceiptId = opts.presetReceiptId ?? null
     transactionForm.occurrence = opts.occurrence ?? null
     transactionForm.open = true
   }

@@ -82,6 +82,11 @@ const props = defineProps<{
   // справжньою операцією. Так розпізнаний, але ще не підтверджений пункт чека
   // не з'являється в БД просто від того, що йому підібрали категорію.
   deferSave?: boolean
+  // Разом з deferSave: валюта самого чека (lei на чеку, оплаченому
+  // гривневою карткою). Калькулятор тоді працює в ній, одним числом, без
+  // другої суми — повернена через draftSaved сума теж у ній, а частку у
+  // валюті рахунку рахує вже ReceiptEditModal.vue (utils/receiptSplit.ts).
+  draftCurrency?: string
   // Booking one due occurrence of a requireConfirm recurring template (see
   // views/RecurringView.vue): the form opens prefilled from the template
   // (presets above, plus presetTagIds), the saved operation is linked back
@@ -306,7 +311,7 @@ watch(
     try {
       Object.assign(form, buildForm())
       // Inside the guard too: these can flip dualPrimaryIsToAmount as well.
-      pickedToCurrency.value = null
+      pickedToCurrency.value = receiptSideCurrency()
       recordedOrigin.value = recordedOriginFor()
     } finally {
       resettingForm = false
@@ -327,7 +332,9 @@ const sourceAccount = computed(() => accounts.all.find((a) => a.id === form.acco
 const destAccount = computed(
   () => accounts.all.find((a) => a.id === form.toAccountId) ?? allAccountsStore.byId(form.toAccountId),
 )
-const currency = computed(() => sourceAccount.value?.currency ?? settings.baseCurrency)
+// A receipt draft is entered in the receipt's own currency (see draftCurrency).
+const draftInOwnCurrency = computed(() => !!props.deferSave && !!props.draftCurrency)
+const currency = computed(() => (draftInOwnCurrency.value ? props.draftCurrency! : sourceAccount.value?.currency ?? settings.baseCurrency))
 const isCrossCurrencyTransfer = computed(
   () => form.type === 'transfer' && !!destAccount.value && destAccount.value.currency !== currency.value,
 )
@@ -374,6 +381,20 @@ const recordedOrigin = ref<RecordedOrigin | null>(recordedOriginFor())
 // Null until the user picks one; reset on every open (see the `open` watcher).
 const pickedToCurrency = ref<string | null>(null)
 
+// An operation of a receipt paid in another currency than its account's (a
+// lei receipt off a hryvnia card — see Receipt.currency) is always priced in
+// the receipt's currency on the category side, whatever category it's filed
+// under: so that's where pickedToCurrency starts on open, for an operation
+// of such a receipt being edited or added to it ("Додати операцію" on a
+// receipt still short of its total, see ReceiptGroupCard.vue).
+function receiptSideCurrency(): string | null {
+  if (props.deferSave) return null
+  const receipt = lockedReceipt.value
+  const accountCurrency = accounts.all.find((a) => a.id === form.accountId)?.currency
+  if (!receipt?.currency || !accountCurrency || receipt.currency === accountCurrency) return null
+  return receipt.currency
+}
+
 // The currency of the expense/income's category side: the one picked for
 // this operation, else the recorded one above while it still applies, else
 // the category's own (main) currency.
@@ -395,8 +416,11 @@ const categorySideCurrency = computed(() => {
 // override: whenever the account's currency differs from the base currency
 // and the category was left at its default, this fires the same as it used
 // to for "any foreign-currency operation".
+// Never for a receipt draft (deferSave): it only ever hands back one amount
+// (see submit), and ReceiptEditModal.vue works out the account's side itself.
 const isCrossCurrencyCategory = computed(
   () =>
+    !props.deferSave &&
     form.type !== 'transfer' &&
     !!selectedCategory.value &&
     !!categorySideCurrency.value &&
@@ -466,7 +490,7 @@ const dualSecondaryCurrency = computed(() => (dualPrimaryIsToAmount.value ? curr
 // its currency code — fed into AmountKeypad's `currency-display`/
 // `dual.currencyDisplay` below so the calculator shows the same style
 // AccountCard.vue/CategoryTile.vue etc. already do for that same account/category.
-const accountCurrencyDisplay = computed(() => sourceAccount.value?.currencyDisplay)
+const accountCurrencyDisplay = computed(() => (draftInOwnCurrency.value ? undefined : sourceAccount.value?.currencyDisplay))
 // The category's own override only while the tile is in the category's own
 // (current) currency — not for one recorded in a currency it has since left.
 const dualOtherCurrencyDisplay = computed(() =>

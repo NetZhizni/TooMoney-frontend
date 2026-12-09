@@ -7,7 +7,7 @@ import IconCircle from './IconCircle.vue'
 import MdiIcon from './MdiIcon.vue'
 import { t } from '../../i18n'
 
-const props = defineProps<{ open: boolean; icon: string; color: string }>()
+const props = defineProps<{ open: boolean; icon: string; color: string; top?: boolean }>()
 const emit = defineEmits<{ close: []; 'update:icon': [string]; 'update:color': [string] }>()
 
 const tab = ref<'icon' | 'color'>('icon')
@@ -39,7 +39,7 @@ function confirm() {
 </script>
 
 <template>
-  <Modal :open="open" :title="t('common.iconAndColor')" @close="emit('close')">
+  <Modal :open="open" :title="t('common.iconAndColor')" :top="top" @close="emit('close')">
     <div class="icon-color">
       <div class="preview">
         <IconCircle :icon="localIcon" :color="localColor" :size="88" />

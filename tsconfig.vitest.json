@@ -1,0 +1,14 @@
+{
+  // The unit tests (vitest.config.ts) run in Node, not the browser: they may
+  // use its APIs (node:fs, setImmediate), so they get Node's types here, kept
+  // out of the app's own project where they'd hide a browser-only mistake.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.vitest.tsbuildinfo",
+    "types": ["node", "vite/client", "vite-plugin-pwa/client"]
+  },
+  // The app's ambient declarations (the icon plugin's `virtual:` modules)
+  // aren't imported, so they have to be listed to be seen.
+  "include": ["src/**/__tests__/*", "src/**/*.test.ts", "src/test/**/*.ts", "src/**/*.d.ts"],
+  "exclude": []
+}

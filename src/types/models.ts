@@ -213,8 +213,31 @@ export interface Receipt {
   ownerId: string
   merchant: string | null
   date: number | null // epoch ms — the receipt's own date, not when it was scanned/saved
-  currency: string | null // informational only, same as ScanReceiptResult.currency
+  // The receipt's OWN currency — lei on a lei receipt, whatever the paying
+  // account's is. When it differs from the account's, every linked
+  // expense/income keeps its line of the receipt in it as toAmount/
+  // toCurrency, and its share of `chargedAmount` as `amount` (see
+  // utils/receiptSplit.ts). A receipt saved before receipts could be paid in
+  // another currency carries its account's here — "no conversion", which is
+  // exactly what it was — so none needs migrating.
+  currency: string | null
+  // The receipt's TOTAL, in `currency`, as printed. Null for a receipt put
+  // together by hand — there's then nothing to check the operations against.
+  total?: number | null
+  // What the purchase cost the paying account, in ITS currency: the bank's
+  // charge off the statement (or printed on the slip, DCC), or the cash
+  // handed over — less the change and plus the parts paid from other
+  // accounts, which are transfers kept in the receipt (see
+  // utils/receiptPayment.ts). A real figure, not a conversion. Null when
+  // `currency` is the account's own. The rate is never stored: it's
+  // chargedAmount / total, read when needed. Neither is what's
+  // still missing from the receipt either — that's always counted from the
+  // linked operations (see utils/receiptSplit.ts's receiptShortfall).
+  chargedAmount?: number | null
   accountId: string | null // the account every linked transaction was (or must be) paid from
+  // Free text about the receipt. ReceiptEditModal.vue puts the names of the
+  // lines left out of it here (comma-separated), for the "not entered" hint
+  // on ReceiptGroupCard.vue and as the note of the operation that adds them.
   note?: string | null
   createdAt: number
   updatedAt: number

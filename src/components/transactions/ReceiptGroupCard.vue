@@ -37,8 +37,17 @@ const props = defineProps<{
   isPending: (id: string) => boolean
   formatNet: (net: number) => string
   netOf: (t: Transaction) => number
+  // "Не розподілено: 25,26 lei ≈ 233,95 ₴" — what the receipt's operations
+  // are still short of its total (see OperationsDataView.vue's
+  // receiptShortfalls), or what they go over it by. Null: they add up, or
+  // there's no total to check against.
+  shortfallLabel?: string | null
+  // Short (not over): offer "Додати операцію" for what's missing.
+  canAddMissing?: boolean
+  // The lines left out when the receipt was saved (Receipt.note).
+  missingNames?: string | null
 }>()
-const emit = defineEmits<{ editItem: [Transaction]; editReceipt: [] }>()
+const emit = defineEmits<{ editItem: [Transaction]; editReceipt: []; addMissing: [] }>()
 
 const tagsStore = useTagsStore()
 
@@ -115,6 +124,17 @@ const itemCountLabel = computed(() =>
         </span>
       </button>
     </div>
+
+    <div v-if="shortfallLabel" class="receipt-shortfall">
+      <span class="shortfall-text">
+        <span class="shortfall-amount">{{ shortfallLabel }}</span>
+        <span v-if="canAddMissing && missingNames" class="shortfall-names">{{ t('receipts.notEntered', { names: missingNames }) }}</span>
+      </span>
+      <button v-if="canAddMissing && !readOnly" type="button" class="chip shortfall-add" @click="emit('addMissing')">
+        <MdiIcon name="mdiPlus" :size="16" />
+        {{ t('receipts.addMissing') }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -166,5 +186,39 @@ const itemCountLabel = computed(() =>
 
 .receipt-item--static {
   cursor: default;
+}
+
+/* What the operations are still short of the receipt's total: under the
+   lines, in line with them. */
+.receipt-shortfall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 10px;
+}
+
+.shortfall-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shortfall-amount {
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  color: var(--expense);
+}
+
+.shortfall-names {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  @include lineClamp(2);
+}
+
+.shortfall-add {
+  color: var(--accent);
+  border-color: var(--accent-line);
 }
 </style>

@@ -1,6 +1,14 @@
 import { computed, reactive, ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
-import { crossRate, peekSnapshot, resolveSnapshot, snapshotKey, type RateSnapshot } from '../db/exchangeRates'
+import {
+  crossRate,
+  peekSnapshot,
+  ratesRevision,
+  resolveLatestSnapshot,
+  resolveSnapshot,
+  snapshotKey,
+  type RateSnapshot,
+} from '../db/exchangeRates'
 
 /** How long newly arrived rate snapshots wait to be applied together, while more are still loading — see useBaseCurrency. */
 const FLUSH_DELAY_MS = 250
@@ -26,7 +34,9 @@ const FLUSH_DELAY_MS = 250
  * best guess immediately and kicks off a background load that, once
  * resolved, re-runs any `computed()` that called it. Until a day's rates are
  * in, that day converts at today's rate (close enough for the moment it
- * takes to arrive), and 1:1 only while today's are missing too. Arrivals
+ * takes to arrive), and 1:1 only while today's are missing too. Today's
+ * come from the newest day stored on the device until today's own arrive
+ * (see db/exchangeRates.ts's resolveLatestSnapshot). Arrivals
  * are applied in batches (see FLUSH_DELAY_MS), so a year's worth of days
  * loading one by one re-renders a handful of times rather than once per day.
  */
@@ -55,8 +65,11 @@ export function useBaseCurrency() {
   }
 
   /** The snapshot for `key` if it's here yet — otherwise starts loading it (once per instance) and returns undefined. */
-  function snapshotFor(key: string): RateSnapshot | undefined {
-    const known = snapshots.get(key) ?? peekSnapshot(key)
+  function snapshotFor(key: string, todayKey: string): RateSnapshot | undefined {
+    // The day's own snapshot first: the one kept here may be another day's
+    // that stood in for it (today's, see resolveLatestSnapshot; or the
+    // nearest stored, for a day the API skipped).
+    const known = peekSnapshot(key) ?? snapshots.get(key)
     if (known) {
       snapshots.set(key, known)
       return known
@@ -64,7 +77,8 @@ export function useBaseCurrency() {
     if (!requested.has(key)) {
       requested.add(key)
       loading++
-      resolveSnapshot(key)
+      const load = key === todayKey ? resolveLatestSnapshot() : resolveSnapshot(key)
+      load
         .then((snapshot) => {
           if (snapshot) snapshots.set(key, snapshot)
         })
@@ -83,9 +97,10 @@ export function useBaseCurrency() {
   function convert(amount: number, from: string, to: string, when?: number): number {
     if (from === to) return amount
     void version.value // re-run the caller once newly loaded snapshots are applied
+    void ratesRevision.value // ...and once today's own rates replace the stored day standing in for them
     const todayKey = snapshotKey(Date.now())
     const key = when == null ? todayKey : snapshotKey(when)
-    const snapshot = snapshotFor(key) ?? (key === todayKey ? undefined : snapshotFor(todayKey))
+    const snapshot = snapshotFor(key, todayKey) ?? (key === todayKey ? undefined : snapshotFor(todayKey, todayKey))
     const rate = snapshot ? crossRate(snapshot, from, to) : null
     return amount * (rate ?? 1)
   }

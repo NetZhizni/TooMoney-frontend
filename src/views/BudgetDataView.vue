@@ -212,9 +212,10 @@ interface BudgetSuggestion {
  */
 const suggestionByCategory = computed<Record<string, BudgetSuggestion | undefined>>(() => {
   const map: Record<string, BudgetSuggestion | undefined> = {}
+  const prevMonth = previousMonth.value
   for (const c of allVisibleCategories.value) {
     if (myAmountByCategory.value[c.id] != null) continue
-    const prev = budgets.forCategory(c.id, previousMonth.value)
+    const prev = prevMonth ? budgets.forCategory(c.id, prevMonth) : undefined
     if (prev) {
       map[c.id] = { amount: budgetAmount(prev), source: 'previous' }
       continue

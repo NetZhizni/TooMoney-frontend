@@ -1,7 +1,9 @@
+import { ref, type Ref } from 'vue'
 import { db } from './schema'
 import { dateKey } from '../utils/format'
 import { fetchRateSnapshots, type ServerRateSnapshot } from '../api/rates'
 import { hasConfiguredServer } from '../config/serverConfig'
+import type { RateSnapshotEntry } from '../types/models'
 
 /**
  * One day's rates, quoted against USD: units of each currency per 1 USD,
@@ -216,6 +218,19 @@ async function loadSnapshot(key: string): Promise<RateSnapshot | null> {
 const pendingSnapshots = new Map<string, Promise<RateSnapshot | null>>()
 const loadedSnapshots = new Map<string, RateSnapshot>()
 
+// Days resolveLatestSnapshot has answered with another day's snapshot while
+// their own was still loading; when it arrives, `revision` is bumped.
+const standingIn = new Set<string>()
+const revision = ref(0)
+
+/**
+ * Bumped when today's own snapshot arrives after resolveLatestSnapshot (and
+ * so convertLatest) already answered with an earlier day's. Whatever
+ * computes from those reads it (in a watchEffect, before its first await;
+ * or as a watch source) to recompute with today's rates.
+ */
+export const ratesRevision: Readonly<Ref<number>> = revision
+
 /** The snapshot for `key` (see snapshotKey) if this session already has it in memory — synchronous, never fetches. */
 export function peekSnapshot(key: string): RateSnapshot | undefined {
   return loadedSnapshots.get(key)
@@ -226,13 +241,28 @@ export function getSnapshot(key: string): Promise<RateSnapshot | null> {
   let pending = pendingSnapshots.get(key)
   if (!pending) {
     pending = loadSnapshot(key).then((rates) => {
-      if (rates) loadedSnapshots.set(key, rates)
-      else pendingSnapshots.delete(key)
+      if (rates) {
+        loadedSnapshots.set(key, rates)
+        if (standingIn.delete(key)) revision.value++
+      } else pendingSnapshots.delete(key)
       return rates
     })
     pendingSnapshots.set(key, pending)
   }
   return pending
+}
+
+/** The stored day nearest `key`: `key` itself or the closest earlier one, else the closest later one. */
+async function nearestStored(key: string): Promise<RateSnapshotEntry | null> {
+  try {
+    return (
+      (await db.rateSnapshots.where('dateKey').belowOrEqual(key).last()) ??
+      (await db.rateSnapshots.where('dateKey').above(key).first()) ??
+      null
+    )
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -241,16 +271,37 @@ export function getSnapshot(key: string): Promise<RateSnapshot | null> {
  * closest later one). Null only when there's nothing at all to go on.
  */
 export async function resolveSnapshot(key: string): Promise<RateSnapshot | null> {
-  const exact = await getSnapshot(key)
-  if (exact) return exact
-  try {
-    const nearest =
-      (await db.rateSnapshots.where('dateKey').belowOrEqual(key).last()) ??
-      (await db.rateSnapshots.where('dateKey').above(key).first())
-    return nearest?.rates ?? null
-  } catch {
-    return null
-  }
+  return (await getSnapshot(key)) ?? (await nearestStored(key))?.rates ?? null
+}
+
+/**
+ * Today's snapshot for figures that are only shown, never stored (balance
+ * totals, useBaseCurrency), without waiting on the network. Today's own is
+ * often not on the device: the day's first launch never has it, and while
+ * the rates API hasn't published today's file yet, `latest` is stored under
+ * yesterday (see loadSnapshot), so no launch has it. Fetching it means
+ * Firebase's session restore, a token refresh and a backend round trip, so
+ * the newest stored day answers at once instead. Today's own loads in the
+ * background and bumps ratesRevision when it arrives. This waits on the
+ * network only when nothing is stored at all.
+ */
+export async function resolveLatestSnapshot(): Promise<RateSnapshot | null> {
+  const key = snapshotKey(Date.now())
+  const loaded = loadedSnapshots.get(key)
+  if (loaded) return loaded
+  const exact = getSnapshot(key) // starts (or joins) today's load either way
+  const stored = await nearestStored(key)
+  const arrived = loadedSnapshots.get(key) // it may have come in first, e.g. read from IndexedDB
+  if (arrived) return arrived
+  if (!stored) return exact
+  if (stored.dateKey !== key) standingIn.add(key)
+  return stored.rates
+}
+
+/** `amount` at `snapshot`'s rate, or unchanged (1:1) when there's no rate to use. */
+function convertWith(snapshot: RateSnapshot | null, amount: number, from: string, to: string): number {
+  const rate = snapshot ? crossRate(snapshot, from, to) : null
+  return rate == null ? amount : amount * rate
 }
 
 /**
@@ -265,12 +316,16 @@ export async function convertAmount(
   when: number | Date = Date.now(),
 ): Promise<number> {
   if (from === to) return amount
-  const snapshot = await resolveSnapshot(snapshotKey(when))
-  const rate = snapshot ? crossRate(snapshot, from, to) : null
-  return rate == null ? amount : amount * rate
+  return convertWith(await resolveSnapshot(snapshotKey(when)), amount, from, to)
 }
 
-/** Same as convertAmount, but always using today's latest rate (for "current value" rollups). */
+/**
+ * Converts at today's rate for "current value" rollups that are only shown.
+ * Until today's own snapshot is in, it uses the newest stored day (see
+ * resolveLatestSnapshot), so callers read ratesRevision to recompute. Use
+ * convertAmount for an amount that gets stored, which waits for the exact rate.
+ */
 export async function convertLatest(amount: number, from: string, to: string): Promise<number> {
-  return convertAmount(amount, from, to, Date.now())
+  if (from === to) return amount
+  return convertWith(await resolveLatestSnapshot(), amount, from, to)
 }

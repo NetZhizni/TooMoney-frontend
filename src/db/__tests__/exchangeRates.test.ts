@@ -164,6 +164,82 @@ describe('resolveSnapshot', () => {
   })
 })
 
+describe('resolveLatestSnapshot', () => {
+  /** A fetch that hangs until `release` is called — the network still answering. */
+  function holdFetch() {
+    let release: (body: { date: string; usd: Record<string, number> }) => void = () => {}
+    fetchMock.mockImplementation(
+      () => new Promise((resolve) => (release = (body) => resolve({ ok: true, json: async () => body }))),
+    )
+    return (body: { date: string; usd: Record<string, number> }) => release(body)
+  }
+
+  test('answers from the newest stored day without waiting on the network', async () => {
+    await db.rateSnapshots.bulkPut([
+      { dateKey: '2026-09-20', rates: { uah: 40 }, fetchedAt: 0 },
+      { dateKey: '2026-09-24', rates: { uah: 41 }, fetchedAt: 0 },
+    ])
+    holdFetch()
+
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 41 })
+    expect(fetchMock).toHaveBeenCalledWith(url('latest'), { cache: 'no-cache' }) // today's own is still asked for
+    expect(rates.ratesRevision.value).toBe(0)
+  })
+
+  test('today’s own replaces the stand-in when it arrives, and bumps ratesRevision once', async () => {
+    await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { uah: 41 }, fetchedAt: 0 })
+    const release = holdFetch()
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 41 })
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 41 })
+
+    release({ date: '2026-09-25', usd: { uah: 44 } })
+    await rates.getSnapshot('2026-09-25')
+
+    expect(rates.ratesRevision.value).toBe(1)
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 44 })
+    expect(rates.ratesRevision.value).toBe(1)
+  })
+
+  test('today’s own, already stored, is answered with no revision bump', async () => {
+    await db.rateSnapshots.put({ dateKey: '2026-09-25', rates: { uah: 44 }, fetchedAt: 0 })
+
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 44 })
+    await rates.getSnapshot('2026-09-25')
+    expect(rates.ratesRevision.value).toBe(0)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('with nothing stored at all, waits on the network', async () => {
+    serve({ [url('latest')]: { date: '2026-09-25', usd: { uah: 44 } } })
+
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 44 })
+    expect(rates.ratesRevision.value).toBe(0)
+  })
+
+  test('offline, the stand-in stays and nothing is bumped', async () => {
+    await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { uah: 41 }, fetchedAt: 0 })
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    expect(await rates.resolveLatestSnapshot()).toEqual({ uah: 41 })
+    expect(await rates.getSnapshot('2026-09-25')).toBeNull()
+    expect(rates.ratesRevision.value).toBe(0)
+  })
+})
+
+describe('convertLatest', () => {
+  test('converts at the newest stored day while today’s is still loading', async () => {
+    await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { usd: 1, uah: 41 }, fetchedAt: 0 })
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+
+    expect(await rates.convertLatest(100, 'USD', 'UAH')).toBeCloseTo(4100)
+  })
+
+  test('the same currency needs no lookup', async () => {
+    expect(await rates.convertLatest(100, 'UAH', 'UAH')).toBe(100)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('convertAmount', () => {
   test('converts at the given day’s rate', async () => {
     serve({ [url('2025-01-15')]: { date: '2025-01-15', usd: { usd: 1, uah: 42, eur: 0.96 } } })

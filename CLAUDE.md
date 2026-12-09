@@ -8,7 +8,7 @@ TooMoney is an offline-first family finance tracker PWA: Vue 3 (`<script setup>`
 
 ```bash
 npm run dev          # http://localhost:8099, proxies /api -> http://localhost:3100
-npm run type-check   # vue-tsc --noEmit; there is no ESLint/Prettier, so this is the lint step
+npm run type-check   # vue-tsc -b: the app, the Vite configs and the tests (tsconfig.vitest.json, with Node types); no ESLint/Prettier, so this is the lint step
 npm run build        # vite build; does NOT type-check, so run type-check separately
 npm test             # vitest run (all src/**/*.test.ts)
 npx vitest run src/db/sync/__tests__/outbox.test.ts   # one file
@@ -44,6 +44,7 @@ Dexie holds every family member's rows. Profile-scoped stores (accounts, transac
 
 ### Money and currencies
 - Amounts are stored in the entity's own currency. **No rate or converted amount is ever stored.** Conversion happens on read via `composables/useBaseCurrency.ts`'s `toBase(amount, currency, when?)`, which is synchronous and reactive and returns a best guess while that day's rate snapshot loads. An operation's own date is used for statistics, today's rate for balances. Rates come from `db/exchangeRates.ts` (one USD-pivot snapshot per day, cross-rated).
+- Today's rates for a figure that is only shown (balance totals, `toBase`) come from `convertLatest`/`resolveLatestSnapshot`, which answer at once from the newest day stored on the device and bump `ratesRevision` when today's own arrive. An async total must read `ratesRevision` (before its first `await`, or as a `watch` source) to pick them up. An amount that gets stored uses `convertAmount`, which waits for the exact day's rate.
 - `Transaction.toAmount`/`toCurrency` hold the second side of a cross-currency transfer, or of an expense/income whose category has a different currency than the account (the dual calculator in `AmountKeypad.vue`). Read these through the helpers in `utils/transactionAmounts.ts` (`toAmountCurrency`, `categorySideAmount`, …) and resolve a category's currency with `utils/currencies.ts`'s `resolveCategoryCurrency()`, not the raw fields. Legacy rows may lack them.
 - Use `formatMoney` in `utils/format.ts` for display, respecting per-account/category `currencyDisplay` overrides.
 

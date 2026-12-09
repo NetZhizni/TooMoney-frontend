@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest'
-import { reactive, watchEffect } from 'vue'
+import { computed, reactive, watchEffect } from 'vue'
 
 const settings = vi.hoisted(() => ({ store: undefined as unknown as { baseCurrency: string } }))
 vi.mock('../../stores/settings', () => ({ useSettingsStore: () => settings.store }))
@@ -100,4 +100,22 @@ test('many days arriving together re-run a watcher once, not once per day', asyn
 
   expect(fetchMock).toHaveBeenCalledTimes(13) // 12 days + today's stand-in
   expect(runs).toBe(2)
+})
+
+test('today converts at the newest stored day at once, then at today’s own once it arrives', async () => {
+  const { db } = await import('../../db/schema')
+  await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { usd: 1, uah: 39 }, fetchedAt: 0 })
+  let release = () => {}
+  fetchMock.mockImplementation(
+    () => new Promise((resolve) => (release = () => resolve({ ok: true, json: async () => FILES[url('latest')] }))),
+  )
+  const base = useBaseCurrency()
+  const today = computed(() => base.toBase(100, 'USD'))
+  expect(today.value).toBe(100) // nothing in memory yet: 1:1 for the moment IndexedDB takes
+  await settle()
+  expect(today.value).toBeCloseTo(3900)
+
+  release()
+  await settle()
+  expect(today.value).toBeCloseTo(4000)
 })

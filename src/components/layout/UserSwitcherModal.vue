@@ -10,7 +10,7 @@ import { useProfilesStore } from '../../stores/profiles'
 import { useViewAsStore } from '../../stores/viewAs'
 import { useSettingsStore } from '../../stores/settings'
 import { computeAccountBalance } from '../../stores/accounts'
-import { convertLatest } from '../../db/exchangeRates'
+import { convertLatest, ratesRevision } from '../../db/exchangeRates'
 import { useLatestRun } from '../../composables/useLatestRun'
 import { useCountUp } from '../../composables/useCountUp'
 import { formatMoney } from '../../utils/format'
@@ -109,7 +109,8 @@ const computing = ref(false)
 const computeGuard = useLatestRun()
 
 watch(
-  [allAccounts, allTransactions, () => settings.baseCurrency, () => profiles.all],
+  // ratesRevision: recompute once today's rates replace the stored day convertLatest started with.
+  [allAccounts, allTransactions, () => settings.baseCurrency, () => profiles.all, ratesRevision],
   async () => {
     if (!accountsLoaded.value || !transactionsLoaded.value) return
     const run = computeGuard.start()

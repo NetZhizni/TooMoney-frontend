@@ -30,7 +30,8 @@
   import { nativeSignedAmount, signedAmountInCurrency, toAmountCurrency } from '../utils/transactionAmounts'
   import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../utils/transferAnalytics'
   import { transferRowParts } from '../utils/transferRow'
-  import { isMergeable as isMergeableTx } from '../utils/receiptMerge'
+  import { isMergeable as isMergeableTx, mergeBlocker } from '../utils/receiptMerge'
+  import { currencyFractionDigits, receiptShortfall } from '../utils/receiptSplit'
   import { t } from '../i18n'
   import type { Profile, Transaction } from '../types/models'
 
@@ -440,10 +441,70 @@
     popups.openReceiptEdit({ receiptId: id })
   }
 
+  // ---------- Чек: чого бракує до його суми ----------
+  // Never stored — counted from every operation of the receipt (the whole
+  // scoped list, not just what the filters leave on screen), and only for a
+  // receipt with a TOTAL to count against (see utils/receiptSplit.ts's
+  // receiptShortfall). Less than half a minor unit either way is nothing.
+  const receiptShortfalls = computed(() => {
+    const result = new Map<string, { account: number; receipt: number | null; accountCurrency: string; receiptCurrency: string }>()
+    const withTotal = new Map(allReceipts.all.filter((r) => r.total != null).map((r) => [r.id, r]))
+    if (!withTotal.size) return result
+    const parts = new Map<string, Transaction[]>()
+    for (const t of transactions.all) {
+      if (!t.receiptId || !withTotal.has(t.receiptId)) continue
+      const list = parts.get(t.receiptId)
+      if (list) list.push(t)
+      else parts.set(t.receiptId, [t])
+    }
+    for (const [id, list] of parts) {
+      const receipt = withTotal.get(id)!
+      const accountCurrency = allAccounts.byId(receipt.accountId ?? undefined)?.currency ?? list[0].currency
+      const shortfall = receiptShortfall(receipt, accountCurrency, list)
+      if (!shortfall || Math.abs(shortfall.account) < 10 ** -currencyFractionDigits(accountCurrency) / 2) continue
+      result.set(id, { ...shortfall, accountCurrency, receiptCurrency: receipt.currency || accountCurrency })
+    }
+    return result
+  })
+
+  /** "Не розподілено: 25,26 lei ≈ 233,95 ₴" on a receipt card, or what its operations go over by. */
+  function receiptShortfallLabel(receiptId: string): string | null {
+    const shortfall = receiptShortfalls.value.get(receiptId)
+    if (!shortfall) return null
+    const currencyDisplay = allAccounts.byId(allReceipts.byId(receiptId)?.accountId ?? undefined)?.currencyDisplay
+    const accountSide = formatMoney(Math.abs(shortfall.account), shortfall.accountCurrency, { currencyDisplay })
+    if (shortfall.account < 0) return t('receipts.overAllocated', { amount: accountSide })
+    const amount =
+      shortfall.receiptCurrency !== shortfall.accountCurrency && shortfall.receipt != null && shortfall.receipt > 0
+        ? `${formatMoney(shortfall.receipt, shortfall.receiptCurrency)} ≈ ${accountSide}`
+        : accountSide
+    return t('receipts.unallocated', { amount })
+  }
+
+  // "Додати операцію": a new operation in that receipt for what's missing —
+  // in the account's currency and, for a receipt in another one, its line in
+  // the receipt's; the names of the lines left out of it as the note.
+  function addMissingToReceipt(receiptId: string) {
+    const receipt = allReceipts.byId(receiptId)
+    const shortfall = receiptShortfalls.value.get(receiptId)
+    if (!receipt || !shortfall || shortfall.account <= 0) return
+    const foreign = shortfall.receiptCurrency !== shortfall.accountCurrency
+    popups.openTransactionForm({
+      presetType: 'expense',
+      presetAccountId: receipt.accountId ?? undefined,
+      presetDate: receipt.date ?? undefined,
+      presetAmount: shortfall.account,
+      presetToAmount: foreign && shortfall.receipt != null && shortfall.receipt > 0 ? shortfall.receipt : undefined,
+      presetToCurrency: foreign ? shortfall.receiptCurrency : undefined,
+      presetNote: receipt.note ?? undefined,
+      presetReceiptId: receiptId,
+    })
+  }
+
   // ---------- Чек: об'єднання наявних операцій ----------
 
-  // expense/income лише (переказ не має категорії — до чека не пасує).
-  // Операція без receiptId — звична "не в чеку". Операція з receiptId теж
+  // Витрата чи дохід, а також переказ — у чеку це частина оплати: решта чи
+  // доплата з іншого рахунку (див. utils/receiptMerge.ts's mergeBlocker). Операція без receiptId — звична "не в чеку". Операція з receiptId теж
   // придатна до об'єднання, ЯКЩО цей чек зараз "самотній" (одна операція) —
   // такий чек рендериться просто як звичайний рядок (ReceiptGroupCard
   // показується лише від 2 операцій), тож єдиний спосіб додати до нього ще
@@ -475,21 +536,23 @@
     transactions.all.filter((t) => selectedIds.value.has(t.id)),
   )
 
-  // Обов'язково: один рахунок, один календарний день (той самий інваріант, що
-  // й скан чека застосовує уніфіковано до всіх драфтів — див.
-  // ReceiptEditModal.vue).
-  const canMerge = computed(() => {
-    const sel = selectedTransactions.value
-    if (sel.length < 2) return false
-    const accountId = sel[0].accountId
-    const day = new Date(sel[0].date).toDateString()
-    return sel.every((t) => t.accountId === accountId && new Date(t.date).toDateString() === day)
-  })
+  // Обов'язково: хоч одна покупка, один рахунок, один календарний день (той
+  // самий інваріант, що й скан чека застосовує уніфіковано до всіх драфтів —
+  // див. ReceiptEditModal.vue), а кожен переказ — з цього рахунку чи на нього.
+  const mergeProblem = computed(() => mergeBlocker(selectedTransactions.value))
+  const canMerge = computed(() => mergeProblem.value === null)
 
   const mergeHint = computed(() => {
-    if (selectedIds.value.size < 2) return t('transactions.ops.selectAtLeastTwo')
-    if (!canMerge.value) return t('transactions.ops.mustShareAccountAndDay')
-    return t('transactions.ops.merge', { count: selectedIds.value.size })
+    switch (mergeProblem.value) {
+      case 'tooFew':
+        return t('transactions.ops.selectAtLeastTwo')
+      case 'accountOrDay':
+        return t('transactions.ops.mustShareAccountAndDay')
+      case 'noPurchase':
+        return t('transactions.ops.needsPurchase')
+      default:
+        return t('transactions.ops.merge', { count: selectedIds.value.size })
+    }
   })
 
   const merging = ref(false)
@@ -498,14 +561,15 @@
     merging.value = true
     try {
       const sel = selectedTransactions.value
-      const first = sel[0]
+      // The receipt takes after a purchase, not after its change.
+      const first = sel.find((t) => t.type !== 'transfer') ?? sel[0]
       // Reuse a solo receipt already in the selection (see isMergeable) instead
       // of always creating a fresh one — keeps whatever merchant name it had
       // rather than silently dropping it. If two DIFFERENT solo receipts end up
       // selected together, the first one wins and the other is left behind
       // empty (harmless — an unreferenced receipt is simply invisible, same as
       // one from a scanned-then-fully-detached photo).
-      const existingReceiptId = sel.find((t) => t.receiptId)?.receiptId ?? null
+      const existingReceiptId = (sel.find((t) => t.receiptId && t.type !== 'transfer') ?? sel.find((t) => t.receiptId))?.receiptId ?? null
       const receiptId =
         existingReceiptId ??
         (
@@ -837,8 +901,12 @@
           :is-pending="transactions.isPending"
           :format-net="formatNet"
           :net-of="signedNet"
+          :shortfall-label="receiptShortfallLabel(row.receiptId)"
+          :can-add-missing="(receiptShortfalls.get(row.receiptId)?.account ?? 0) > 0"
+          :missing-names="allReceipts.byId(row.receiptId)?.note ?? null"
           @edit-item="openEdit"
           @edit-receipt="openReceiptEdit(row.receiptId)"
+          @add-missing="addMissingToReceipt(row.receiptId)"
         />
       </template>
     </TransitionGroup>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { db } from '../db/schema'
 import { useSyncedCollection } from '../db/useSyncedCollection'
 import { newId } from '../utils/id'
-import { convertLatest } from '../db/exchangeRates'
+import { convertLatest, ratesRevision } from '../db/exchangeRates'
 import { accountDelta } from '../utils/balanceHistory'
 import { useAuthStore } from './auth'
 import { useViewAsStore } from './viewAs'
@@ -159,6 +159,10 @@ export const useAccountsStore = defineStore('accounts', () => {
    * through UAH regardless of what `targetCurrency` is.
    */
   async function totalBalanceInBase(targetCurrency: string, asOf?: number): Promise<number> {
+    // Read before the first await, so a watchEffect calling this (TopHeader.vue,
+    // OperationsDataView.vue) recomputes once today's rates replace the stored
+    // day convertLatest answers with at first.
+    void ratesRevision.value
     const transactions = useTransactionsStore()
     let total = 0
     for (const account of collection.all.value) {

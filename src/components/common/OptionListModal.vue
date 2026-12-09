@@ -16,7 +16,7 @@ export interface ListOption {
   sublabel?: string
 }
 
-const props = defineProps<{ open: boolean; title: string; options: ListOption[]; selected: string }>()
+const props = defineProps<{ open: boolean; title: string; options: ListOption[]; selected: string; top?: boolean }>()
 const emit = defineEmits<{ close: []; select: [string] }>()
 
 function choose(value: string) {
@@ -26,7 +26,7 @@ function choose(value: string) {
 </script>
 
 <template>
-  <Modal :open="open" :title="title" @close="emit('close')">
+  <Modal :open="open" :title="title" :top="top" @close="emit('close')">
     <button
       v-for="opt in options"
       :key="opt.value"

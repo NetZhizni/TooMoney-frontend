@@ -24,6 +24,8 @@ const props = defineProps<{
   currencyDisplay?: CurrencyDisplayStyle | null
   label: string
   accentColor?: string
+  // Above another `top` sheet (ReceiptEditModal.vue's "Сума чека"/"Списано") — see Modal.vue's `top`.
+  top?: boolean
 }>()
 const emit = defineEmits<{ close: []; confirm: [number] }>()
 
@@ -49,7 +51,7 @@ function confirm() {
 </script>
 
 <template>
-  <Modal :open="open" :title="title" @close="emit('close')">
+  <Modal :open="open" :title="title" :top="top" @close="emit('close')">
     <AmountKeypad
       :key="keypadKey"
       :initial-value="initialValue ?? undefined"

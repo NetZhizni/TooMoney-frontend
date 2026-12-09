@@ -15,5 +15,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+  // Type-checked with Node's types in tsconfig.vitest.json.
+  "exclude": ["src/**/__tests__/*", "src/**/*.test.ts", "src/test/**"]
 }

@@ -200,6 +200,25 @@ export function formatMoney(amount: number, currency: string, opts: { signed?: b
 }
 
 /**
+ * "1 lei = 9,2618 ₴" — what one unit of `from` came to in `to`, to four
+ * decimals (a rate in whole cents would hide most of a bank's markup). The
+ * currencies are shown the way formatMoney shows them.
+ */
+export function formatRate(rate: number, from: string, to: string): string {
+  const locale = numberFormatLocale(numberFormatSetting.value)
+  const number = cachedFormatter(`rate|${locale}`, () => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }))
+  return `1 ${currencyDisplayText(from)} = ${number.format(rate)} ${currencyDisplayText(to)}`
+}
+
+/** "+1,8 %" — a signed percentage difference, to one decimal. */
+export function formatPercentDelta(percent: number): string {
+  const locale = numberFormatLocale(numberFormatSetting.value)
+  return cachedFormatter(`percentDelta|${locale}`, () =>
+    new Intl.NumberFormat(locale, { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 }),
+  ).format(percent / 100)
+}
+
+/**
  * Just the currency glyph/code/name `Intl.NumberFormat` would render next to
  * an amount — e.g. "₴" or "UAH" or "hryvnias" — for UI that shows the number
  * and the currency as two separate pieces instead of one formatted string

@@ -260,7 +260,7 @@ export async function pullEntity(entity: SyncableEntity, opts?: PullScope): Prom
             limit: PAGE_SIZE,
             ...(after ? { after } : {}),
           }
-          const data = await timed(() => http.get<ListPage>(`/${RESOURCE_PATH[entity]}`, { params }))
+          const data: ListPage = await timed(() => http.get<ListPage>(`/${RESOURCE_PATH[entity]}`, { params }))
           syncedAt ??= data.syncedAt
           after = data.next
           shape.page(data.items, data.full === true)

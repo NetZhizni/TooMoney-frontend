@@ -101,6 +101,14 @@ export const useAuthStore = defineStore('auth', () => {
   let stopSync: (() => void) | null = null
   let stopAuthListener: (() => void) | null = null
 
+  // A function rather than `stopSync?.()` inline: another auth callback can
+  // start a sync while one is awaiting, which TypeScript's narrowing of the
+  // variable after `stopSync = null` doesn't see.
+  function stopRunningSync() {
+    stopSync?.()
+    stopSync = null
+  }
+
   function cacheProfile(p: Profile) {
     localStorage.setItem(CACHE_KEY, JSON.stringify(p))
   }
@@ -199,8 +207,7 @@ export const useAuthStore = defineStore('auth', () => {
       ready.value = true
     }
     stopAuthListener = onAuthStateChanged(auth, async (firebaseUser) => {
-      stopSync?.()
-      stopSync = null
+      stopRunningSync()
       user.value = firebaseUser
 
       if (!firebaseUser) {
@@ -228,7 +235,7 @@ export const useAuthStore = defineStore('auth', () => {
       // Stopped again here, not only above: another auth change can arrive
       // while loadProfile is awaited, and whichever callback finishes last
       // must be the only one left with a sync running.
-      stopSync?.()
+      stopRunningSync()
       stopSync = profile.value ? startAutoSync(() => profile.value?.uid ?? null) : null
       ready.value = true
     })
@@ -252,8 +259,7 @@ export const useAuthStore = defineStore('auth', () => {
   function reset(): void {
     stopAuthListener?.()
     stopAuthListener = null
-    stopSync?.()
-    stopSync = null
+    stopRunningSync()
     user.value = null
     profile.value = null
     ready.value = false
