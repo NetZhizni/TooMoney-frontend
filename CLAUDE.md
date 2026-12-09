@@ -59,3 +59,10 @@ Dexie holds every family member's rows. Profile-scoped stores (accounts, transac
 
 ## Deployment
 Two targets build from `main`: Firebase Hosting (`.github/workflows/firebase-hosting-merge.yml`; PRs get preview channels) and a Docker/nginx image published to GHCR (`Dockerfile`, `nginx.conf.template`, with `/api` reverse-proxied to `API_UPSTREAM`, default `backend:3100`). The same image works for every deployment, with no build args or secrets.
+
+## Versioning
+- The version is `version` in `package.json` (plain `X.Y.Z`), mirrored in `package-lock.json`. Nothing in the app reads it.
+- **Bump it with every change to what ships**: `src/`, `public/`, `plugins/`, `index.html`, the Vite config, dependencies. A new feature bumps MINOR (`1.0.0` → `1.1.0`); anything else (a fix, perf, refactor, a dependency update) bumps PATCH (`1.0.0` → `1.0.1`). MAJOR only when the user asks. Docs, tests, CI or CLAUDE.md alone don't bump it.
+  - First check `git diff HEAD -- package.json`. If `version` is already changed there but not committed, **don't bump it again**: all uncommitted changes go into one version. The one exception: a feature added on top of an uncommitted PATCH bump turns it into the MINOR one, counted from the committed version (`1.0.0` → `1.0.1` becomes `1.1.0`, not `1.1.1`).
+  - Bump with `npm version patch --no-git-tag-version` (or `minor`): it updates `package-lock.json` too and neither commits nor tags. `src/__tests__/version.test.ts` checks that the two files agree.
+- `.github/workflows/tag-version.yml` runs on every push to `main`, merged PRs included. Once type-check and tests pass, it tags the pushed commit `v<version>` unless that tag exists, so a push without a bump is a no-op and a failed run is retried by the next push. It then starts `docker-publish.yml` on the tag, which publishes the `X.Y.Z` and `X.Y` images (a tag pushed with `GITHUB_TOKEN` starts no workflow by itself). Don't create version tags yourself.
