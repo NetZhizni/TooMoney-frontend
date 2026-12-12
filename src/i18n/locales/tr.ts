@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': '{month} ayından kopyala',
   'budget.copying': 'Kopyalanıyor…',
   'budget.copied': '{count} kategorinin bütçesi {month} ayından kopyalandı.',
+  'budget.currencyPickerTitle': 'Bütçe para birimi',
   // --- tags ---
   'tags.title': 'Etiketler',
   'tags.hint': 'Herhangi bir işleme ekleyebileceğiniz serbest etiketler — bir seyahat veya proje gibi kategorileri aşan her şey için.',

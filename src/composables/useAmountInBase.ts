@@ -28,13 +28,19 @@ export function useAmountInBase() {
   const transactions = useTransactionsStore()
   const baseCurrency = useBaseCurrency()
 
-  function amountInBase(t: Transaction): number {
+  /** The same magnitude in any `currency` — a budget's own, say (see useCategoryBudgets). Exact on the same terms, converted at the operation's own day's rate otherwise. */
+  function amountIn(t: Transaction, currency: string): number {
     const other = otherCurrencyAmount(
       t,
       (id) => allAccounts.byId(id)?.currency,
       (id) => resolveCategoryCurrency(categories.byId(id), settings.baseCurrency, transactions.all),
     )
-    return Math.abs(signedAmountInCurrency(t.amount, t.currency, baseCurrency.code, other, baseCurrency.toBase, t.date))
+    const convertTo = (amount: number, from: string, when?: number) => baseCurrency.convert(amount, from, currency, when)
+    return Math.abs(signedAmountInCurrency(t.amount, t.currency, currency, other, convertTo, t.date))
+  }
+
+  function amountInBase(t: Transaction): number {
+    return amountIn(t, baseCurrency.code)
   }
 
   return reactive({
@@ -43,5 +49,6 @@ export function useAmountInBase() {
     code: computed(() => baseCurrency.code),
     convert: baseCurrency.convert,
     amountInBase,
+    amountIn,
   })
 }

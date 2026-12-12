@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'نسخ من {month}',
   'budget.copying': 'جارٍ النسخ…',
   'budget.copied': 'تم نسخ ميزانية {count} فئات من {month}.',
+  'budget.currencyPickerTitle': 'عملة الميزانية',
   // --- tags ---
   'tags.title': 'الوسوم',
   'tags.hint': 'تسميات حرة يمكنك إرفاقها بأي معاملة — لأي شيء يمتد عبر عدة فئات، مثل رحلة أو مشروع.',

@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Másolás innen: {month}',
   'budget.copying': 'Másolás…',
   'budget.copied': '{count} kategória költségvetése átmásolva innen: {month}.',
+  'budget.currencyPickerTitle': 'A költségvetés pénzneme',
   // --- tags ---
   'tags.title': 'Címkék',
   'tags.hint': 'Szabadon megadható címkék, amelyeket bármely tranzakcióhoz hozzáadhatsz — mindenhez, ami átível a kategóriákon, például egy utazáshoz vagy projekthez.',

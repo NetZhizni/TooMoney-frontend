@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Скопировать из {month}',
   'budget.copying': 'Копирование…',
   'budget.copied': 'Скопирован бюджет {count} категорий из {month}.',
+  'budget.currencyPickerTitle': 'Валюта бюджета',
   // --- tags ---
   'tags.title': 'Теги',
   'tags.hint': 'Произвольные метки, которые можно прикрепить к любой операции — для всего, что выходит за рамки категорий, например поездки или проекта.',

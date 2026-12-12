@@ -16,6 +16,9 @@ const props = defineProps<{
   // (CategoriesDataView.vue), which has no real category to read one from.
   currencyDisplay?: CurrencyDisplayStyle | null
   budget?: BudgetProgress | null
+  // The currency `budget` is in, when it's not `currency`: the one the
+  // budget was set in (see useCategoryBudgets).
+  budgetCurrency?: string
   budgetLabel?: string
   // Only meaningful together with `budget` — the transfer tile has neither.
   // Decides whether "over" reads as bad (spent past an expense limit) —
@@ -43,7 +46,9 @@ const remainingLabel = computed(() => {
   const b = props.budget
   if (!b) return ''
   const remaining = b.amount - b.spent
-  return formatMoney(remaining, props.currency, { currencyDisplay: props.currencyDisplay })
+  const currency = props.budgetCurrency ?? props.currency
+  // The category's own "Формат валюти" override is for its own currency.
+  return formatMoney(remaining, currency, { currencyDisplay: currency === props.currency ? props.currencyDisplay : undefined })
 })
 
 let pressTimer: ReturnType<typeof setTimeout> | null = null

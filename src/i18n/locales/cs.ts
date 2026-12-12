@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Kopírovat z {month}',
   'budget.copying': 'Kopírování…',
   'budget.copied': 'Rozpočet {count} kategorií zkopírován z {month}.',
+  'budget.currencyPickerTitle': 'Měna rozpočtu',
   // --- tags ---
   'tags.title': 'Štítky',
   'tags.hint': 'Volné popisky, které můžete připojit k jakékoli transakci — pro cokoli, co přesahuje kategorie, například výlet nebo projekt.',

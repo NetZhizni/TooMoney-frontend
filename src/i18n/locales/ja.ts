@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': '{month}からコピー',
   'budget.copying': 'コピー中…',
   'budget.copied': '{month}から{count}件のカテゴリの予算をコピーしました。',
+  'budget.currencyPickerTitle': '予算の通貨',
   // --- tags ---
   'tags.title': 'タグ',
   'tags.hint': 'どの取引にも付けられる自由なラベルです — 旅行やプロジェクトなど、カテゴリーをまたぐものに使えます。',

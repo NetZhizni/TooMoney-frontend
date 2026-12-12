@@ -10,6 +10,7 @@
   import { useViewAsStore } from '../stores/viewAs'
   import { usePopupsStore } from '../stores/popups'
   import { useAmountInBase } from '../composables/useAmountInBase'
+  import { useCategoryBudgets, type CategoryBudgetFigures } from '../composables/useCategoryBudgets'
   import SpendingRing from '../components/categories/SpendingRing.vue'
   import CategoryTile from '../components/categories/CategoryTile.vue'
   import CategoryFormModal from '../components/categories/CategoryFormModal.vue'
@@ -22,13 +23,13 @@
     TRANSFER_CATEGORY_ICON,
     TRANSFER_CATEGORY_COLOR,
   } from '../utils/transferAnalytics'
-  import { budgetAmountIn, budgetProgress, proratedBudgetAmount, type BudgetProgress } from '../utils/budget'
+  import { budgetProgress, type BudgetProgress } from '../utils/budget'
   import { formatMoney } from '../utils/format'
   import { pinLeavingRect, snapshotListRects } from '../utils/listTransition'
   import { seedDefaultCategoriesNow } from '../db/seed'
   import { useAuthStore } from '../stores/auth'
   import { t } from '../i18n'
-  import type { Budget, Category, CategoryKind } from '../types/models'
+  import type { Category, CategoryKind } from '../types/models'
 
   const categories = useCategoriesStore()
   const authStore = useAuthStore()
@@ -40,10 +41,13 @@
   const popups = usePopupsStore()
   const router = useRouter()
   // Every amount on this page is in the currency chosen in "Показувати суми
-  // в…" (the base currency) — the ring, each tile, budgets, a category's own
-  // details — whatever currency each category or operation is in. See
-  // useAmountInBase for when a figure is exact and when it's converted.
+  // в…" (the base currency) — the ring, each tile, a category's own details —
+  // whatever currency each category or operation is in. See useAmountInBase
+  // for when a figure is exact and when it's converted. A budget's remaining
+  // figure is the exception: it's in the currency the budget was set in (see
+  // useCategoryBudgets).
   const baseCurrency = useAmountInBase()
+  const categoryBudgets = useCategoryBudgets(baseCurrency)
   const amountInBase = baseCurrency.amountInBase
   const readOnly = computed(() => viewAs.isReadOnly)
 
@@ -131,33 +135,34 @@
   //
   // In "Всі" mode `budgets.all` already holds every family member's rows for
   // any given month (see stores/budgets.ts's collection query) — summed per
-  // category here, so the ring/remaining-label reflect the whole family's
-  // combined budget rather than whichever member's row happened to be seen
-  // last (self/other-member modes only ever have one row per category, so
-  // the sum is a no-op there).
+  // category (see useCategoryBudgets), so the ring/remaining-label reflect the
+  // whole family's combined budget rather than whichever member's row
+  // happened to be seen last (self/other-member modes only ever have one row
+  // per category, so the sum is a no-op there).
+  const budgetFiguresByCategory = computed<Record<string, CategoryBudgetFigures>>(() => {
+    const map: Record<string, CategoryBudgetFigures> = {}
+    for (const categoryId of new Set(budgets.all.map((b) => b.categoryId))) {
+      const figures = categoryBudgets.figuresFor(categoryId, periodTransactions.value, rolledTotals.value[categoryId] ?? 0)
+      if (figures) map[categoryId] = figures
+    }
+    return map
+  })
+
   const budgetProgressByCategory = computed<Record<string, BudgetProgress>>(() => {
     const map: Record<string, BudgetProgress> = {}
-    const categoryIds = new Set(budgets.all.map((b) => b.categoryId))
-    // In the shown currency, same as `rolledTotals` — see utils/budget.ts's budgetAmountIn.
-    const inCurrency = (b: Budget) => budgetAmountIn(b, baseCurrency.code, baseCurrency.convert)
-    for (const categoryId of categoryIds) {
-      const amount = proratedBudgetAmount(
-        period,
-        (month) => budgets.forMonth(month).filter((b) => b.categoryId === categoryId).reduce((s, b) => s + inCurrency(b), 0),
-        () => budgets.all.filter((b) => b.categoryId === categoryId).reduce((s, b) => s + inCurrency(b), 0),
-      )
-      const p = budgetProgress(rolledTotals.value[categoryId] ?? 0, amount)
+    for (const [categoryId, f] of Object.entries(budgetFiguresByCategory.value)) {
+      const p = budgetProgress(f.spent, f.amount)
       if (p) map[categoryId] = p
     }
     return map
   })
 
   function budgetLabel(categoryId: string): string | undefined {
-    const p = budgetProgressByCategory.value[categoryId]
-    if (!p) return undefined
+    const f = budgetFiguresByCategory.value[categoryId]
+    if (!f) return undefined
     return t('categories.budgetLabel', {
-      spent: formatMoney(p.spent, baseCurrency.code),
-      amount: formatMoney(p.amount, baseCurrency.code),
+      spent: formatMoney(f.spent, f.currency),
+      amount: formatMoney(f.amount, f.currency),
     })
   }
 
@@ -354,6 +359,7 @@
         :amount="rolledTotals[c.id] ?? 0"
         :currency="settings.baseCurrency"
         :budget="budgetProgressByCategory[c.id] ?? null"
+        :budget-currency="budgetFiguresByCategory[c.id]?.currency"
         :budget-label="budgetLabel(c.id)"
         :kind="kind"
         @click="openDetail(c)"
@@ -407,6 +413,7 @@
           :amount="rolledTotals[c.id] ?? 0"
           :currency="settings.baseCurrency"
           :budget="budgetProgressByCategory[c.id] ?? null"
+          :budget-currency="budgetFiguresByCategory[c.id]?.currency"
           :budget-label="budgetLabel(c.id)"
           :kind="kind"
           @click="openDetail(c)"

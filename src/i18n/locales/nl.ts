@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Kopiëren van {month}',
   'budget.copying': 'Bezig met kopiëren…',
   'budget.copied': 'Budget van {count} categorieën gekopieerd van {month}.',
+  'budget.currencyPickerTitle': 'Budgetvaluta',
   // --- tags ---
   'tags.title': 'Tags',
   'tags.hint': 'Vrije labels die je aan elke transactie kunt koppelen — voor alles wat categorieën overstijgt, zoals een reis of project.',

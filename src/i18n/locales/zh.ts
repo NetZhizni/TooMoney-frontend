@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': '从{month}复制',
   'budget.copying': '正在复制…',
   'budget.copied': '已从{month}复制 {count} 个分类的预算。',
+  'budget.currencyPickerTitle': '预算货币',
   // --- tags ---
   'tags.title': '标签',
   'tags.hint': '可添加到任何交易的自由标签 — 用于跨越分类的任何内容，例如旅行或项目。',

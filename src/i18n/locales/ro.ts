@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Copiază din {month}',
   'budget.copying': 'Se copiază…',
   'budget.copied': 'Bugetul pentru {count} categorii a fost copiat din {month}.',
+  'budget.currencyPickerTitle': 'Moneda bugetului',
   // --- tags ---
   'tags.title': 'Etichete',
   'tags.hint': 'Etichete libere pe care le poți atașa oricărei tranzacții — pentru orice depășește categoriile, cum ar fi o călătorie sau un proiect.',

@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Skopiuj z {month}',
   'budget.copying': 'Kopiowanie…',
   'budget.copied': 'Skopiowano budżet {count} kategorii z {month}.',
+  'budget.currencyPickerTitle': 'Waluta budżetu',
   // --- tags ---
   'tags.title': 'Tagi',
   'tags.hint': 'Dowolne etykiety, które możesz przypisać do dowolnej transakcji — do wszystkiego, co wykracza poza kategorie, np. wyjazdu lub projektu.',

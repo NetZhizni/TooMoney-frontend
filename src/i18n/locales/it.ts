@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Copia da {month}',
   'budget.copying': 'Copia in corso…',
   'budget.copied': 'Budget di {count} categorie copiato da {month}.',
+  'budget.currencyPickerTitle': 'Valuta del budget',
   // --- tags ---
   'tags.title': 'Tag',
   'tags.hint': 'Etichette libere che puoi associare a qualsiasi transazione — per tutto ciò che attraversa più categorie, come un viaggio o un progetto.',

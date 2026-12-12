@@ -90,6 +90,17 @@ function makeRegister(initial?: number) {
   const accumulator = ref<number | null>(null)
   const pendingOp = ref<Op | null>(null)
   const currentText = ref(initial != null ? numberToCommaString(initial) : '')
+  // Set while the number shown wasn't typed on this tile: handed in on open
+  // (an operation being edited, a budget's limit) or derived from the other
+  // tile (see setValue). The first digit or comma then starts a new number
+  // rather than being appended to it (92,12 + "100" read 92,12100). An
+  // operator still builds on it (4 500 × 2), and backspace still edits it.
+  const replaceOnType = ref(initial != null)
+
+  function startTyping() {
+    if (replaceOnType.value) currentText.value = ''
+    replaceOnType.value = false
+  }
 
   // The whole expression renders on one line, e.g. "2 + 3" — not split across
   // a hint row and a result row.
@@ -117,16 +128,19 @@ function makeRegister(initial?: number) {
   const showEquals = computed(() => accumulator.value != null)
 
   function pressDigit(d: string) {
+    startTyping()
     if (currentText.value.length >= 12) return
     currentText.value = currentText.value === '0' ? d : currentText.value + d
   }
 
   function pressDecimal() {
+    startTyping()
     if (currentText.value.includes(',')) return
     currentText.value = currentText.value === '' ? '0,' : currentText.value + ','
   }
 
   function pressOperator(op: Op) {
+    replaceOnType.value = false
     const curNum = currentText.value !== '' ? parseNum(currentText.value) : null
     if (accumulator.value == null) {
       accumulator.value = curNum ?? 0
@@ -145,6 +159,7 @@ function makeRegister(initial?: number) {
   }
 
   function backspace() {
+    replaceOnType.value = false
     if (currentText.value !== '') {
       currentText.value = currentText.value.slice(0, -1)
     } else {
@@ -161,6 +176,7 @@ function makeRegister(initial?: number) {
     accumulator.value = null
     pendingOp.value = null
     currentText.value = numberToCommaString(n)
+    replaceOnType.value = true
   }
 
   return reactive({
@@ -214,11 +230,14 @@ function emitSecondary() {
 // A secondary amount handed in already filled (`dual.value` — an operation
 // reopened for editing, a duplicate, a recurring template's figures) is a
 // recorded figure, e.g. the price actually paid in another currency, not a
-// conversion. The rate arriving (the parent resolves it asynchronously, after
-// this mounts) or changing (another date) must not quietly replace it; it
-// starts following again once the primary amount or the secondary tile's
-// currency changes, since then it no longer describes the same thing.
-let keepsRecordedSecondary = props.dual?.value != null
+// conversion. It stands whenever the primary amount and the secondary tile's
+// currency are the ones it was recorded with: the rate arriving (the parent
+// resolves it asynchronously, after this mounts) or changing (another date)
+// doesn't replace it, and neither does the tile going away and coming back
+// (another currency picked, then this one again). Otherwise the tile follows
+// the primary one, since it no longer describes the same thing.
+const recordedSecondary =
+  props.dual?.value != null ? { value: props.dual.value, currency: props.dual.currency, primary: primary.resolvedValue } : null
 
 // Keeps the untouched secondary tile tracking the primary one, converted at
 // `dual.rate` — re-runs whenever the primary amount changes (every keypress)
@@ -227,12 +246,15 @@ let keepsRecordedSecondary = props.dual?.value != null
 // stops following and only the primary tile's own edits still emit.
 watch(
   () => (props.dual ? ([primary.resolvedValue, props.dual.rate, props.dual.currency] as const) : null),
-  (next, prev) => {
+  (next) => {
     if (!next || secondaryTouched.value) return
     const [primaryValue, rate, currency] = next
-    if (!prev || primaryValue !== prev[0] || currency !== prev[2]) keepsRecordedSecondary = false
-    if (keepsRecordedSecondary) return
-    secondary.setValue(Math.round(primaryValue * (rate ?? 1) * 100) / 100)
+    const recorded = recordedSecondary
+    const value =
+      recorded && primaryValue === recorded.primary && currency === recorded.currency
+        ? recorded.value
+        : Math.round(primaryValue * (rate ?? 1) * 100) / 100
+    secondary.setValue(value)
     emitSecondary()
   },
 )

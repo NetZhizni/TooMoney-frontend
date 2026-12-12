@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Copy from {month}',
   'budget.copying': 'Copying…',
   'budget.copied': 'Copied {count} categories’ budgets from {month}.',
+  'budget.currencyPickerTitle': 'Budget currency',
   // --- tags ---
   'tags.title': 'Tags',
   'tags.hint': 'Free-form labels you can attach to any transaction — for anything that cuts across categories, like a trip or a project.',

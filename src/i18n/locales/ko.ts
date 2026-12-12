@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': '{month}에서 복사',
   'budget.copying': '복사 중…',
   'budget.copied': '{month}에서 {count}개 카테고리의 예산을 복사했습니다.',
+  'budget.currencyPickerTitle': '예산 통화',
   // --- tags ---
   'tags.title': '태그',
   'tags.hint': '어떤 거래에도 붙일 수 있는 자유 형식 라벨입니다 — 여행이나 프로젝트처럼 카테고리를 넘나드는 모든 것에 사용하세요.',

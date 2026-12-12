@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Kopiera från {month}',
   'budget.copying': 'Kopierar…',
   'budget.copied': 'Budget för {count} kategorier kopierad från {month}.',
+  'budget.currencyPickerTitle': 'Budgetvaluta',
   // --- tags ---
   'tags.title': 'Taggar',
   'tags.hint': 'Fria etiketter du kan koppla till vilken transaktion som helst — för allt som spänner över flera kategorier, som en resa eller ett projekt.',

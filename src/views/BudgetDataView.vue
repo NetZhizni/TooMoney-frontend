@@ -9,14 +9,15 @@ import { useViewAsStore } from '../stores/viewAs'
 import { useProfilesStore } from '../stores/profiles'
 import { useAuthStore } from '../stores/auth'
 import { useAmountInBase } from '../composables/useAmountInBase'
+import { useCategoryBudgets, type CategoryBudgetFigures } from '../composables/useCategoryBudgets'
 import Segmented from '../components/common/Segmented.vue'
 import CategoryBudgetIcon from '../components/categories/CategoryBudgetIcon.vue'
-import AmountEntryModal from '../components/common/AmountEntryModal.vue'
+import BudgetEntryModal from '../components/categories/BudgetEntryModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
-import { budgetAmountIn, monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey, proratedBudgetAmount, roundToNiceAmount } from '../utils/budget'
-import { formatMoney, startOfMonth, endOfMonth, MONTHS_GENITIVE } from '../utils/format'
+import { budgetAmountIn, monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey } from '../utils/budget'
+import { formatMoney, MONTHS_GENITIVE } from '../utils/format'
 import { t } from '../i18n'
-import type { Budget, Category, CategoryKind, Transaction } from '../types/models'
+import type { Budget, Category, CategoryKind } from '../types/models'
 
 const categories = useCategoriesStore()
 const transactions = useTransactionsStore()
@@ -26,13 +27,14 @@ const settings = useSettingsStore()
 const viewAs = useViewAsStore()
 const profiles = useProfilesStore()
 const authStore = useAuthStore()
-// Every amount on this page — spent, budgeted, remaining, and the keypad a
-// budget is entered with — is in the currency chosen in "Показувати суми
-// в…" (the base currency), same as CategoriesDataView.vue: one currency for
-// every category, so a kind's rows and its totals add up. A budget keeps the
-// currency it was entered in (Budget.currency) and is converted for display
-// once another one is chosen — see utils/budget.ts's budgetAmountIn.
+// The page's totals (planned and spent per kind, the plan's balance) are in
+// the currency chosen in "Показувати суми в…" (the base currency), same as
+// CategoriesDataView.vue: one currency for every category, so they add up.
+// A category's own row is in the currency its budget was set in
+// (Budget.currency, picked in BudgetEntryModal.vue), so "500 € budget, 380 €
+// spent" stays exact — see useCategoryBudgets.
 const baseCurrency = useAmountInBase()
+const categoryBudgets = useCategoryBudgets(baseCurrency)
 
 const readOnly = computed(() => viewAs.isReadOnly)
 const isAll = computed(() => viewAs.mode === 'all')
@@ -45,38 +47,33 @@ const kindOptions = computed(() => [
 
 const expenseCategories = computed(() => categories.topLevel('expense'))
 const incomeCategories = computed(() => categories.topLevel('income'))
-// Suggestion/forecast lookups (below) are built once for BOTH kinds — cheap,
-// and means switching the toggle never needs to recompute them.
+// Budget figures (below) are built once for BOTH kinds — the plan summary
+// above the toggle needs both anyway.
 const allVisibleCategories = computed(() => [...expenseCategories.value, ...incomeCategories.value])
 
-// --- spent so far this month, per top-level category (rolled up with its subcategories) ---
-// Same shape as CategoriesDataView.vue's own directTotals/rolledTotals, but
-// factored into plain functions of an arbitrary transaction list rather than
-// a computed of the active period alone — forecastByCategory below reuses
-// them against a handful of PAST months' transactions the same way.
-function directTotalsFor(txs: Transaction[]): Record<string, number> {
+// --- spent this period, per top-level category (rolled up with its
+// subcategories), in the shown currency — same as CategoriesDataView.vue's own.
+const periodTransactions = computed(() => transactions.forPeriod(period.start, period.end))
+
+const directTotals = computed(() => {
   const map: Record<string, number> = {}
-  for (const tx of txs) {
+  for (const tx of periodTransactions.value) {
     const id = tx.subcategoryId ?? tx.categoryId
     if (!id) continue
     map[id] = (map[id] ?? 0) + baseCurrency.amountInBase(tx)
   }
   return map
-}
+})
 
-function rollUp(direct: Record<string, number>): Record<string, number> {
-  const map: Record<string, number> = { ...direct }
+const rolledTotals = computed(() => {
+  const map: Record<string, number> = { ...directTotals.value }
   for (const top of categories.all.filter((c) => c.parentId === null)) {
     const kids = categories.childrenOf(top.id, true)
-    const kidsSum = kids.reduce((s, k) => s + (direct[k.id] ?? 0), 0)
+    const kidsSum = kids.reduce((s, k) => s + (directTotals.value[k.id] ?? 0), 0)
     map[top.id] = (map[top.id] ?? 0) + kidsSum
   }
   return map
-}
-
-const periodTransactions = computed(() => transactions.forPeriod(period.start, period.end))
-const directTotals = computed(() => directTotalsFor(periodTransactions.value))
-const rolledTotals = computed(() => rollUp(directTotals.value))
+})
 
 // --- budgets: settings always stay per-calendar-month (see types/models.ts's
 // Budget.month) — but the page is shown at whatever period granularity the
@@ -103,6 +100,25 @@ const previousMonthLabel = computed(() => {
   return `${MONTHS_GENITIVE[month]} ${year}`
 })
 
+/**
+ * Each category's budget for the active period against what it took, in
+ * the budget's own currency — null for one with none set. See
+ * useCategoryBudgets for the day/week/year/all prorating, and the whole
+ * family's rows summed in "Всі".
+ */
+const figuresByCategory = computed<Record<string, CategoryBudgetFigures | null>>(() => {
+  const map: Record<string, CategoryBudgetFigures | null> = {}
+  for (const c of allVisibleCategories.value) {
+    map[c.id] = categoryBudgets.figuresFor(c.id, periodTransactions.value, rolledTotals.value[c.id] ?? 0)
+  }
+  return map
+})
+
+/** A category's budget for the period in the shown currency, 0 for none — what the totals add up. */
+function plannedShown(categoryId: string): number {
+  return figuresByCategory.value[categoryId]?.amountShown ?? 0
+}
+
 // In "Всі" mode `budgets.all` already holds every family member's rows (see
 // stores/budgets.ts's collection query) — self/other-member modes only ever
 // have one row per category, so grouping by categoryId is a no-op there.
@@ -112,158 +128,72 @@ function budgetsForCategory(categoryId: string): Budget[] {
   return budgets.forMonth(editMonthKey.value).filter((b) => b.categoryId === categoryId)
 }
 
-/** This profile's own budget for a category, for the editable month (also correct for "viewing as" one specific other member — see stores/budgets.ts's collection query). `undefined` whenever there's no single editable month ('year'/'all'). */
-function myBudget(categoryId: string): Budget | undefined {
-  return editMonthKey.value ? budgets.forCategory(categoryId, editMonthKey.value) : undefined
-}
-
-/** `b.amount` in the shown currency — see utils/budget.ts's budgetAmountIn. */
-function budgetAmount(b: Budget): number {
-  return budgetAmountIn(b, baseCurrency.code, baseCurrency.convert)
-}
-
-/** Sum across every row for a category in one specific month — the whole family's combined limit in "Всі" mode, otherwise just the one row's own amount. */
-function monthlyTotalAmount(categoryId: string, month: string): number {
-  return budgets.forMonth(month).filter((b) => b.categoryId === categoryId).reduce((s, b) => s + budgetAmount(b), 0)
-}
-
-/**
- * What to actually SHOW as the category's budget for the active period —
- * the monthly amount(s) as set (myBudget/monthlyTotalAmount above are the
- * only things that ever get edited), recalculated for whatever granularity
- * is on screen. See utils/budget.ts's proratedBudgetAmount for the actual
- * day/week/month/year/all math — shared with CategoriesDataView.vue's own
- * budget ring.
- */
-function displayBudgetAmount(categoryId: string): number {
-  return proratedBudgetAmount(
-    period,
-    (month) => monthlyTotalAmount(categoryId, month),
-    () => budgets.all.filter((b) => b.categoryId === categoryId).reduce((s, b) => s + budgetAmount(b), 0),
-  )
-}
-
-/** `budget - spent`, in the shown currency (both sides already are). Positive = still within it / short of the goal; negative = past it. */
-function remainingOf(categoryId: string): number {
-  return displayBudgetAmount(categoryId) - (rolledTotals.value[categoryId] ?? 0)
-}
-
-/** Red only in the remaining-figure TEXT for an overspent EXPENSE — exceeding an income goal is good news, never flagged this way. The icon itself never turns red either way — see CategoryBudgetIcon.vue. */
-function isBad(c: Category): boolean {
-  return c.kind === 'expense' && remainingOf(c.id) < 0
-}
-
-/** Spend-vs-budget %, capped at 100, or null when there's no budget to measure against yet (CategoryBudgetIcon.vue then renders a plain icon instead of a fill). */
-function pctFor(categoryId: string): number | null {
-  const budget = displayBudgetAmount(categoryId)
-  if (budget <= 0) return null
-  return Math.min(100, Math.round(((rolledTotals.value[categoryId] ?? 0) / budget) * 100))
-}
-
-const myAmountByCategory = computed<Record<string, number | undefined>>(() => {
-  const map: Record<string, number | undefined> = {}
-  for (const c of allVisibleCategories.value) {
-    const mine = myBudget(c.id)
-    map[c.id] = mine ? budgetAmount(mine) : undefined
-  }
-  return map
-})
-
-// --- forecast: a starting-point suggestion for a category with no budget of
-// its own yet, from the average of however many of the last few FULL
-// calendar months actually had any spend in it (skips a month with none
-// rather than dragging the average toward zero for a category that simply
-// didn't come up every month, e.g. "Подорожі").
-const FORECAST_MONTHS = 3
-
-const forecastByCategory = computed<Record<string, number>>(() => {
-  const sums: Record<string, number> = {}
-  const counts: Record<string, number> = {}
-  if (!editMonthKey.value) return {}
-  const { year: baseYear, month: baseMonth } = parseMonthKey(editMonthKey.value)
-  for (let i = 1; i <= FORECAST_MONTHS; i++) {
-    const y = baseMonth - i < 0 ? baseYear - 1 : baseYear
-    const m = ((baseMonth - i) % 12 + 12) % 12
-    const rolled = rollUp(directTotalsFor(transactions.forPeriod(startOfMonth(y, m), endOfMonth(y, m))))
-    for (const c of allVisibleCategories.value) {
-      if (!rolled[c.id]) continue
-      sums[c.id] = (sums[c.id] ?? 0) + rolled[c.id]
-      counts[c.id] = (counts[c.id] ?? 0) + 1
-    }
-  }
-  const avg: Record<string, number> = {}
-  for (const id of Object.keys(sums)) avg[id] = sums[id] / counts[id]
-  return avg
-})
-
-interface BudgetSuggestion {
-  amount: number
-  source: 'previous' | 'forecast'
-}
-
-/**
- * What to offer a category with no budget of ITS OWN this month yet (own
- * store — same profile-scoping as myBudget above): last month's explicit
- * amount when there is one (a deliberate past decision, so it wins), else a
- * rounded forecast from recent actual spend when there's enough history,
- * else nothing to suggest. Silently pre-fills the keypad below (see
- * entryInitialValue) — there's no separate "quick copy" button in this
- * layout, unlike an earlier version of this page.
- */
-const suggestionByCategory = computed<Record<string, BudgetSuggestion | undefined>>(() => {
-  const map: Record<string, BudgetSuggestion | undefined> = {}
-  const prevMonth = previousMonth.value
-  for (const c of allVisibleCategories.value) {
-    if (myAmountByCategory.value[c.id] != null) continue
-    const prev = prevMonth ? budgets.forCategory(c.id, prevMonth) : undefined
-    if (prev) {
-      map[c.id] = { amount: budgetAmount(prev), source: 'previous' }
-      continue
-    }
-    const forecast = forecastByCategory.value[c.id]
-    if (forecast > 0) map[c.id] = { amount: roundToNiceAmount(forecast), source: 'forecast' }
-  }
-  return map
-})
-
 interface MemberAmount {
   name: string
   amount: number
+  currency: string
   isSelf: boolean
 }
 
-/** Per-member breakdown for "Всі" mode's category rows — empty everywhere else. */
-function membersFor(categoryId: string): MemberAmount[] {
+/** Per-member breakdown for "Всі" mode's category rows, in the row's currency — empty everywhere else. */
+function membersFor(categoryId: string, currency: string): MemberAmount[] {
   if (!isAll.value) return []
   return budgetsForCategory(categoryId)
     .map((b) => ({
       name: b.ownerId === authStore.uid ? t('layout.userSwitcher.you') : (profiles.byId(b.ownerId)?.displayName ?? '—'),
-      amount: budgetAmount(b),
+      amount: budgetAmountIn(b, currency, baseCurrency.convert),
+      currency,
       isSelf: b.ownerId === authStore.uid,
     }))
     .sort((a, b) => Number(b.isSelf) - Number(a.isSelf))
 }
 
+interface BudgetRow {
+  category: Category
+  figures: CategoryBudgetFigures | null
+  /** Spend-vs-budget %, capped at 100, or null with no budget (CategoryBudgetIcon.vue then renders a plain icon instead of a fill). */
+  pct: number | null
+  /** Red only in the remaining-figure TEXT for an overspent EXPENSE — exceeding an income goal is good news, never flagged this way. The icon itself never turns red either way — see CategoryBudgetIcon.vue. */
+  bad: boolean
+  /** What it took this period: in the budget's currency, then "≈" the shown one when they differ — the latter is what the kind's total counts. */
+  spentLabel: string
+  members: MemberAmount[]
+}
+
+function rowFor(c: Category): BudgetRow {
+  const figures = figuresByCategory.value[c.id] ?? null
+  const shown = formatMoney(rolledTotals.value[c.id] ?? 0, baseCurrency.code)
+  return {
+    category: c,
+    figures,
+    pct: figures ? Math.min(100, Math.round((figures.spent / figures.amount) * 100)) : null,
+    bad: c.kind === 'expense' && !!figures && figures.spent > figures.amount,
+    spentLabel: figures && figures.currency !== baseCurrency.code ? `${formatMoney(figures.spent, figures.currency)} ≈ ${shown}` : shown,
+    members: membersFor(c.id, figures?.currency ?? baseCurrency.code),
+  }
+}
+
 interface KindSection {
   kind: CategoryKind
-  categories: Category[]
+  rows: BudgetRow[]
   plannedTotal: number
   actualTotal: number
   remaining: number
   remainingBad: boolean
 }
 
-// Every row is already in the shown currency, so a kind's totals are plain
-// sums. Every category of the kind gets a row — no more a separate compact
-// grid for ones with nothing tracked yet (see CategoryTile.vue for that
-// pattern instead, used on the Categories page).
+// Totals are in the shown currency (amountShown, rolledTotals), so they're
+// plain sums whatever currency each row's budget is in. Every category of
+// the kind gets a row — no more a separate compact grid for ones with
+// nothing tracked yet (see CategoryTile.vue for that pattern instead, used
+// on the Categories page).
 function buildSection(kind: CategoryKind, list: Category[]): KindSection {
-  const plannedTotal = list.reduce((s, c) => s + displayBudgetAmount(c.id), 0)
+  const plannedTotal = list.reduce((s, c) => s + plannedShown(c.id), 0)
   const actualTotal = list.reduce((s, c) => s + (rolledTotals.value[c.id] ?? 0), 0)
   const remaining = plannedTotal - actualTotal
   return {
     kind,
-    categories: list,
+    rows: list.map(rowFor),
     plannedTotal,
     actualTotal,
     remaining,
@@ -280,8 +210,8 @@ const activeSection = computed<KindSection>(() =>
 // is currently open — the whole point is comparing both at once instead of
 // having to flip back and forth. Budgeted amounts only (not actual spend),
 // same as everything else buildSection's plannedTotal already covers.
-const expensePlannedTotal = computed(() => expenseCategories.value.reduce((s, c) => s + displayBudgetAmount(c.id), 0))
-const incomePlannedTotal = computed(() => incomeCategories.value.reduce((s, c) => s + displayBudgetAmount(c.id), 0))
+const expensePlannedTotal = computed(() => expenseCategories.value.reduce((s, c) => s + plannedShown(c.id), 0))
+const incomePlannedTotal = computed(() => incomeCategories.value.reduce((s, c) => s + plannedShown(c.id), 0))
 const projectedBalance = computed(() => incomePlannedTotal.value - expensePlannedTotal.value)
 
 // --- copy from previous month ---
@@ -305,7 +235,9 @@ async function copyFromPrevious() {
   }
 }
 
-// --- editing (own budget only — "Всі"/other-member views stay read-only, same as everywhere else) ---
+// --- editing (own budget only — "Всі"/other-member views stay read-only, same
+// as everywhere else). BudgetEntryModal.vue does the rest: the currency, the
+// suggestions, saving.
 const activeCategory = ref<Category | null>(null)
 const showEntry = ref(false)
 
@@ -313,72 +245,6 @@ function openEntry(c: Category) {
   if (readOnly.value || !editMonthKey.value) return
   activeCategory.value = c
   showEntry.value = true
-}
-
-// Opening the keypad for a category with nothing set yet starts from its
-// suggestion (previous month's amount, or the rounded forecast) instead of
-// blank — still a couple of taps to adjust and confirm, but never a guess
-// starting from zero.
-const entryInitialValue = computed(() => {
-  if (!activeCategory.value) return null
-  const existing = myBudget(activeCategory.value.id)
-  if (existing) return budgetAmount(existing)
-  return suggestionByCategory.value[activeCategory.value.id]?.amount ?? null
-})
-const entryCurrency = computed(() => baseCurrency.code)
-
-async function handleEntryConfirm(amount: number) {
-  const c = activeCategory.value
-  const month = editMonthKey.value
-  if (!c || !month) return
-  const existing = myBudget(c.id)
-  if (amount <= 0) {
-    if (existing) await budgets.remove(existing.id)
-    return
-  }
-  if (existing) {
-    await budgets.update(existing.id, { amount, currency: entryCurrency.value })
-  } else {
-    await budgets.add({ categoryId: c.id, amount, currency: entryCurrency.value, period: 'monthly', month })
-  }
-}
-
-interface QuickSuggestion {
-  key: string
-  label: string
-  amount: number
-}
-
-/**
- * The keypad popup's quick-pick row (see AmountKeypad.vue's slot, forwarded
- * through AmountEntryModal.vue) — same idea as OperationDateModal.vue's
- * "Сьогодні"/"Вчора" shortcuts, just for an amount instead of a date. Up to
- * three, each hidden when it has nothing meaningful to offer: last month's
- * explicit budget (a deliberate past decision), this month's actual so far
- * (a live floor/ceiling to anchor against), and the same rounded forecast
- * used to pre-fill the keypad for a category with nothing set at all.
- */
-const quickSuggestions = computed<QuickSuggestion[]>(() => {
-  const c = activeCategory.value
-  if (!c) return []
-  const list: QuickSuggestion[] = []
-  const prev = previousMonth.value ? budgets.forCategory(c.id, previousMonth.value) : undefined
-  if (prev) list.push({ key: 'previous', label: t('budget.quickPrevious'), amount: budgetAmount(prev) })
-  const current = rolledTotals.value[c.id] ?? 0
-  if (current > 0) list.push({ key: 'current', label: t('budget.quickCurrent'), amount: current })
-  const forecast = forecastByCategory.value[c.id]
-  if (forecast > 0) {
-    const rounded = roundToNiceAmount(forecast)
-    // Don't repeat a figure already offered above under a different label.
-    if (!list.some((s) => s.amount === rounded)) list.push({ key: 'forecast', label: t('budget.quickForecast'), amount: rounded })
-  }
-  return list
-})
-
-/** Applies a quick-pick suggestion straight away (no extra confirm tap) and closes the popup. */
-async function quickApply(amount: number) {
-  await handleEntryConfirm(amount)
-  showEntry.value = false
 }
 </script>
 
@@ -424,30 +290,30 @@ async function quickApply(amount: number) {
         </div>
       </div>
 
-      <p v-if="!activeSection.categories.length" class="empty">{{ t('transactions.picker.noCategories') }}</p>
+      <p v-if="!activeSection.rows.length" class="empty">{{ t('transactions.picker.noCategories') }}</p>
 
       <ul v-else class="budget-rows">
         <li
-          v-for="c in activeSection.categories"
-          :key="c.id"
+          v-for="row in activeSection.rows"
+          :key="row.category.id"
           class="budget-row"
           :class="{ 'budget-row--static': readOnly || !editMonthKey }"
-          @click="!readOnly && editMonthKey && openEntry(c)"
+          @click="!readOnly && editMonthKey && openEntry(row.category)"
         >
-          <CategoryBudgetIcon :icon="c.icon" :color="c.color" :pct="pctFor(c.id)" :size="44" />
+          <CategoryBudgetIcon :icon="row.category.icon" :color="row.category.color" :pct="row.pct" :size="44" />
           <div class="row-text">
-            <span class="row-title">{{ c.name }}</span>
-            <span class="row-sub">{{ formatMoney(rolledTotals[c.id] ?? 0, settings.baseCurrency) }}</span>
-            <span v-if="isAll && membersFor(c.id).length" class="row-sub">
-              {{ membersFor(c.id).map((m) => `${m.name}: ${formatMoney(m.amount, settings.baseCurrency)}`).join(' · ') }}
+            <span class="row-title">{{ row.category.name }}</span>
+            <span class="row-sub">{{ row.spentLabel }}</span>
+            <span v-if="row.members.length" class="row-sub">
+              {{ row.members.map((m) => `${m.name}: ${formatMoney(m.amount, m.currency)}`).join(' · ') }}
             </span>
           </div>
           <div class="row-amount-col">
-            <template v-if="displayBudgetAmount(c.id) > 0">
-              <span class="row-amount" :class="isBad(c) ? 'bad' : 'good'">
-                {{ formatMoney(remainingOf(c.id), settings.baseCurrency) }}
+            <template v-if="row.figures">
+              <span class="row-amount" :class="row.bad ? 'bad' : 'good'">
+                {{ formatMoney(row.figures.amount - row.figures.spent, row.figures.currency) }}
               </span>
-              <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(displayBudgetAmount(c.id), settings.baseCurrency) }) }}</span>
+              <span class="row-caption">{{ t('budget.ofTotal', { amount: formatMoney(row.figures.amount, row.figures.currency) }) }}</span>
             </template>
             <template v-else>
               <span class="row-amount muted">—</span>
@@ -459,34 +325,12 @@ async function quickApply(amount: number) {
     </div>
   </Segmented>
 
-  <AmountEntryModal
-    :open="showEntry"
-    :title="activeCategory?.name ?? ''"
-    :initial-value="entryInitialValue"
-    :currency="entryCurrency"
-    :label="t('categories.detail.monthlyBudget')"
-    :accent-color="activeCategory?.color"
-    @close="showEntry = false"
-    @confirm="handleEntryConfirm"
-  >
-    <div v-if="quickSuggestions.length" class="quick-row">
-      <button
-        v-for="s in quickSuggestions"
-        :key="s.key"
-        type="button"
-        class="quick-btn"
-        @click="quickApply(s.amount)"
-      >
-        <span class="quick-title">{{ s.label }}</span>
-        <span class="quick-sub">{{ formatMoney(s.amount, entryCurrency) }}</span>
-      </button>
-    </div>
-  </AmountEntryModal>
+  <BudgetEntryModal :open="showEntry" :category="activeCategory" :month="editMonthKey" @close="showEntry = false" />
 </template>
 
 <style lang="scss" scoped>
-/* .metric*, .row-text / .row-title / .row-sub / .row-amount*, .empty and the
-   quick-pick tiles (.quick-*) are global — see DESIGN.md. */
+/* .metric*, .row-text / .row-title / .row-sub / .row-amount* and .empty are
+   global — see DESIGN.md. */
 .good {
   color: var(--income);
 }

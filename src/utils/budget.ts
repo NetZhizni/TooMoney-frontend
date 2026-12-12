@@ -3,15 +3,63 @@ import type { Budget } from '../types/models'
 import type { Convert } from './transactionAmounts'
 
 /**
- * A budget's amount in `currency` — its category's current one. As set,
- * unless it was set before the category changed currency (see
- * Category.currency): then converted at today's rate, since a budget is a
- * target to measure against now rather than a figure from the past. Rounded
- * to cents, the precision it's entered with.
+ * A budget's amount in `currency`. As set when that's the currency it was set
+ * in (Budget.currency, picked in BudgetEntryModal.vue), otherwise converted at
+ * today's rate, since a budget is a target to measure against now rather than
+ * a figure from the past. Rounded to cents, the precision it's entered with.
  */
 export function budgetAmountIn(b: Pick<Budget, 'amount' | 'currency'>, currency: string, convert: Convert): number {
   if (!b.currency || b.currency === currency) return b.amount
   return Math.round(convert(b.amount, b.currency, currency) * 100) / 100
+}
+
+/**
+ * The currency a category's budget is measured in: the one all of `rows`
+ * (its budgets that count toward the period shown, see budgetRowsInPeriod)
+ * were set in, so "500 € budget, 380 € spent" stays exact, with no rate in
+ * between. `fallback` (the shown currency) when they were set in different
+ * ones (two family members in "Всі", a week across a month in lei and one in
+ * hryvnias) or there are none.
+ */
+export function sharedBudgetCurrency(rows: Pick<Budget, 'currency'>[], fallback: string): string {
+  const first = rows[0]?.currency
+  if (!first || rows.some((b) => b.currency !== first)) return fallback
+  return first
+}
+
+/**
+ * Which of one category's budgets count toward `period`: the months its days
+ * touch (see monthSegments), every month of the year for 'year', all of them
+ * for 'all'. The same months proratedBudgetAmount reads.
+ */
+export function budgetRowsInPeriod<T extends Pick<Budget, 'month'>>(rows: T[], period: BudgetDisplayPeriod): T[] {
+  if (period.granularity === 'all') return rows
+  if (period.granularity === 'year') {
+    const prefix = `${period.year}-`
+    return rows.filter((b) => b.month.startsWith(prefix))
+  }
+  const months = new Set(monthSegments(period.start, period.end).map((s) => s.monthKey))
+  return rows.filter((b) => months.has(b.month))
+}
+
+/**
+ * One category's budget for `period`, in `currency`: its monthly rows (every
+ * family member's in "Всі") prorated to the period (see
+ * proratedBudgetAmount), each converted from its own currency when that's
+ * another one (see budgetAmountIn).
+ */
+export function categoryBudgetIn(
+  rows: Pick<Budget, 'amount' | 'currency' | 'month'>[],
+  period: BudgetDisplayPeriod,
+  currency: string,
+  convert: Convert,
+): number {
+  const amountOf = (b: Pick<Budget, 'amount' | 'currency'>) => budgetAmountIn(b, currency, convert)
+  return proratedBudgetAmount(
+    period,
+    (month) => rows.reduce((s, b) => (b.month === month ? s + amountOf(b) : s), 0),
+    () => rows.reduce((s, b) => s + amountOf(b), 0),
+  )
 }
 
 export interface BudgetProgress {

@@ -300,6 +300,10 @@ const formResetKey = ref(0)
 // apart from the user switching category/account/type mid-session.
 let resettingForm = false
 
+// Bumped on every account pick and every (re)open, so a keepCategorySide
+// still waiting on its rate knows it's been overtaken.
+let refileSeq = 0
+
 // Reused across pages/openings (see popups store) — re-derive the form from
 // the current props every time it's (re)opened, otherwise a second open would
 // keep showing whatever the first edit left behind.
@@ -307,6 +311,7 @@ watch(
   () => props.open,
   (isOpen) => {
     if (!isOpen) return
+    refileSeq++
     resettingForm = true
     try {
       Object.assign(form, buildForm())
@@ -317,6 +322,7 @@ watch(
       resettingForm = false
     }
     accountTouched.value = false
+    parkedPicks.clear()
     locallyDetached.value = false
     showAccountPicker.value = null
     showCategoryPicker.value = false
@@ -356,20 +362,20 @@ const currentCategoryCurrency = computed(() =>
 // fact (see Category.currency), and reopening an older operation must
 // neither re-read its second amount in the new currency nor start asking
 // for a second amount it never had. So while the form still files it the
-// same way (type, category and account all unchanged — see
-// categorySideCurrency), that recorded currency stands; once any of them
-// changes, it's being re-filed and follows the category's current currency
-// like any new operation. Set on every open (see the `open` watcher).
+// same way (type and category unchanged — see categorySideCurrency), that
+// recorded currency stands; once either changes, it's being re-filed and
+// follows the category's current currency like any new operation. The
+// account isn't part of it: paying from another account doesn't change what
+// was bought (see keepCategorySide). Set on every open (see the `open` watcher).
 interface RecordedOrigin {
   type: TransactionType
   categoryId: string
-  accountId: string
   currency: string
 }
 function recordedOriginFor(): RecordedOrigin | null {
   const currency = props.transaction ? recordedCategorySideCurrency(props.transaction) : props.presetToCurrency
   if (!currency || form.type === 'transfer') return null
-  return { type: form.type, categoryId: form.categoryId, accountId: form.accountId, currency }
+  return { type: form.type, categoryId: form.categoryId, currency }
 }
 const recordedOrigin = ref<RecordedOrigin | null>(recordedOriginFor())
 
@@ -401,7 +407,7 @@ function receiptSideCurrency(): string | null {
 const categorySideCurrency = computed(() => {
   if (pickedToCurrency.value) return pickedToCurrency.value
   const origin = recordedOrigin.value
-  if (origin && form.type === origin.type && form.categoryId === origin.categoryId && form.accountId === origin.accountId) {
+  if (origin && form.type === origin.type && form.categoryId === origin.categoryId) {
     return origin.currency
   }
   return currentCategoryCurrency.value
@@ -614,11 +620,25 @@ function mostUsedCategoryForAccount(accountId: string, kind: 'income' | 'expense
 // expense), wiping out the very categoryId buildForm() just computed for
 // that preset — the category would fail to prefill on exactly that first
 // open, then work again next time (buildForm's type would already match).
+//
+// Each type keeps its own "to" side while the form is open: an expense's
+// category, an income's (a list of its own) and a transfer's destination
+// account. Switching parks the current type's pick and brings back the one
+// the target type had, so a stray tap on the toggle is undone by tapping
+// back. Saving only reads the active type's fields (see submit), so a parked
+// pick never ends up in the operation. Cleared on every open.
+type ToSidePick = Pick<typeof form, 'categoryId' | 'subcategoryId' | 'toAccountId'>
+const parkedPicks = new Map<TransactionType, ToSidePick>()
+
 function setType(type: TransactionType) {
   if (form.type === type) return
+  parkedPicks.set(form.type, { categoryId: form.categoryId, subcategoryId: form.subcategoryId, toAccountId: form.toAccountId })
+  const back = parkedPicks.get(type)
   form.type = type
-  form.categoryId = ''
-  form.subcategoryId = ''
+  form.categoryId = back?.categoryId ?? ''
+  form.subcategoryId = back?.subcategoryId ?? ''
+  // Not one the "from" account has since become.
+  form.toAccountId = back && back.toAccountId !== form.accountId ? back.toAccountId : ''
 }
 
 const typeSegmentOptions = computed(() => [
@@ -674,11 +694,49 @@ function selectAccount(id: string) {
   if (showAccountPicker.value === 'to') {
     form.toAccountId = id
   } else {
+    const bought = categorySideFigure()
+    const prevCurrency = currency.value
     form.accountId = id
     accountTouched.value = true
+    void keepCategorySide(bought, prevCurrency)
   }
   showAccountPicker.value = null
 }
+
+// What was bought, as the category side has it: its currency, and its amount
+// (the second one while that's another currency than the account's, else the
+// operation's only one). Null for a transfer, without a category or an amount.
+function categorySideFigure(): { currency: string; amount: number } | null {
+  if (props.deferSave || form.type === 'transfer' || !selectedCategory.value || !categorySideCurrency.value) return null
+  const amount = isCrossCurrencyCategory.value ? form.toAmount : form.amount
+  return amount == null ? null : { currency: categorySideCurrency.value, amount }
+}
+
+// Paying from another account doesn't change what was bought: the category
+// side keeps its currency (categorySideCurrency doesn't look at the account)
+// and its amount, and only what the account was charged follows — the same
+// figure when the new account is in that currency, else converted at the
+// operation's day rate. An income's keypad works this way by itself (its
+// primary tile is the category side, see dualPrimaryIsToAmount), but an
+// expense's primary tile is the account's, which would otherwise keep its
+// number under the new currency (100 € paid by a hryvnia card, moved to a
+// euro card, becoming 4 500 €). The keypad is remounted to show both figures.
+async function keepCategorySide(bought: { currency: string; amount: number } | null, prevCurrency: string) {
+  const seq = ++refileSeq
+  const accountCurrency = currency.value
+  if (!bought || accountCurrency === prevCurrency) return
+  const primaryAmount = () => (dualPrimaryIsToAmount.value ? form.toAmount : form.amount)
+  const shown = primaryAmount()
+  const when = new Date(form.date).getTime()
+  const charged = Math.round((await convertAmount(bought.amount, bought.currency, accountCurrency, when)) * 100) / 100
+  // Overtaken while the rate loaded: another account, a reopen, the category
+  // side changed, or the amount typed over.
+  if (seq !== refileSeq || categorySideCurrency.value !== bought.currency || primaryAmount() !== shown) return
+  form.amount = charged
+  form.toAmount = bought.currency === accountCurrency ? undefined : bought.amount
+  formResetKey.value++
+}
+
 function selectCategory(id: string) {
   pickCategory(id)
   showCategoryPicker.value = false

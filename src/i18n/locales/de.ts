@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': 'Von {month} übernehmen',
   'budget.copying': 'Wird kopiert…',
   'budget.copied': 'Budget für {count} Kategorien von {month} übernommen.',
+  'budget.currencyPickerTitle': 'Budgetwährung',
   // --- tags ---
   'tags.title': 'Tags',
   'tags.hint': 'Frei wählbare Beschriftungen, die du an jede Transaktion anhängen kannst — für alles, was Kategorien übergreift, wie eine Reise oder ein Projekt.',

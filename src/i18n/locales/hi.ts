@@ -571,6 +571,7 @@ export default {
   'budget.copyFromPrevious': '{month} से कॉपी करें',
   'budget.copying': 'कॉपी हो रहा है…',
   'budget.copied': '{month} से {count} श्रेणियों का बजट कॉपी किया गया।',
+  'budget.currencyPickerTitle': 'बजट की मुद्रा',
   // --- tags ---
   'tags.title': 'टैग',
   'tags.hint': 'स्वतंत्र लेबल जिन्हें आप किसी भी लेनदेन से जोड़ सकते हैं — किसी भी ऐसी चीज़ के लिए जो श्रेणियों से परे हो, जैसे यात्रा या परियोजना।',

@@ -2,20 +2,20 @@
 import { computed, ref, watch } from 'vue'
 import Modal from '../common/Modal.vue'
 import IconCircle from '../common/IconCircle.vue'
-import AmountEntryModal from '../common/AmountEntryModal.vue'
 import CategoryBudgetIcon from './CategoryBudgetIcon.vue'
+import BudgetEntryModal from './BudgetEntryModal.vue'
 import { useCategoriesStore } from '../../stores/categories'
-import { useBudgetsStore } from '../../stores/budgets'
 import { usePeriodStore } from '../../stores/period'
 import { useSettingsStore } from '../../stores/settings'
 import { useTransactionsStore } from '../../stores/transactions'
 import { useAmountInBase } from '../../composables/useAmountInBase'
-import { budgetAmountIn, budgetProgress, monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey, proratedBudgetAmount, roundToNiceAmount } from '../../utils/budget'
-import { formatMoney, startOfMonth, endOfMonth } from '../../utils/format'
+import { useCategoryBudgets } from '../../composables/useCategoryBudgets'
+import { budgetProgress, monthKey, monthKeyFromTimestamp } from '../../utils/budget'
+import { formatMoney } from '../../utils/format'
 import { resolveCategoryCurrency } from '../../utils/currencies'
 import { categorySideAmount } from '../../utils/transactionAmounts'
 import { t, type MessageKey } from '../../i18n'
-import type { Budget, Category } from '../../types/models'
+import type { Category } from '../../types/models'
 
 // `category` is nullable because this component stays permanently mounted
 // (see the `open` prop / popups pattern) — it's only ever null before the
@@ -25,9 +25,10 @@ const props = defineProps<{
   open: boolean
   category: Category | null
   totals: Record<string, number> // categoryId -> amount for the active period, in `currency`
-  // The shown ("Показувати суми в…") currency — every amount here (totals,
-  // budget, forecast) is in it, same as on CategoriesDataView.vue, whatever
-  // currency the category itself or its operations are in.
+  // The shown ("Показувати суми в…") currency — every amount here is in it,
+  // same as on CategoriesDataView.vue, whatever currency the category itself
+  // or its operations are in. All but the budget's, which is in the currency
+  // it was set in (see useCategoryBudgets).
   currency: string
   readonly?: boolean
 }>()
@@ -42,17 +43,19 @@ const emit = defineEmits<{
 }>()
 
 const categories = useCategoriesStore()
-const budgets = useBudgetsStore()
 const period = usePeriodStore()
 const settings = useSettingsStore()
 const transactions = useTransactionsStore()
 const baseCurrency = useAmountInBase()
+const categoryBudgets = useCategoryBudgets(baseCurrency)
 
 const children = computed(() => (props.category ? categories.childrenOf(props.category.id, true) : []))
 const total = computed(() => (props.category ? props.totals[props.category.id] ?? 0 : 0))
 
 /** This category and every subcategory under it — what its rolled-up totals count. */
 const ownIds = computed(() => new Set(props.category ? [props.category.id, ...children.value.map((c) => c.id)] : []))
+
+const periodTransactions = computed(() => transactions.forPeriod(period.start, period.end))
 
 /**
  * The active period's operations summed per currency they were recorded in
@@ -67,7 +70,7 @@ const currencyBreakdown = computed(() => {
   if (!category) return []
   const categoryCurrency = () => resolveCategoryCurrency(category, settings.baseCurrency, transactions.all)
   const sums = new Map<string, number>()
-  for (const tx of transactions.forPeriod(period.start, period.end)) {
+  for (const tx of periodTransactions.value) {
     const id = tx.subcategoryId ?? tx.categoryId
     if (tx.type === 'transfer' || !id || !ownIds.value.has(id)) continue
     const { amount, currency } = categorySideAmount(tx, categoryCurrency)
@@ -91,8 +94,8 @@ const currencyBreakdownLabel = computed(() =>
 // month: the active month in 'month' view, or the month containing the
 // specific day/week being viewed. 'year'/'all' don't resolve to a single
 // month, so editing is disabled then (the amount shown is still whatever
-// displayBudgetAmount below recalculates it to, just read-only) — same
-// pattern as BudgetDataView.vue's own editMonthKey.
+// budgetFigures below recalculates it to, just read-only) — same pattern as
+// BudgetDataView.vue's own editMonthKey.
 const editMonthKey = computed<string | null>(() => {
   switch (period.granularity) {
     case 'month':
@@ -104,11 +107,6 @@ const editMonthKey = computed<string | null>(() => {
       return null
   }
 })
-const previousMonthKey = computed(() => (editMonthKey.value ? shiftMonthKey(editMonthKey.value, -1) : null))
-
-const existingBudget = computed(() =>
-  props.category && editMonthKey.value ? budgets.forCategory(props.category.id, editMonthKey.value) : undefined,
-)
 
 const showBudgetEntry = ref(false)
 watch(
@@ -119,28 +117,16 @@ watch(
 )
 
 /**
- * What to actually SHOW as the category's budget for the active period —
- * the monthly amount(s) as set (existingBudget above is the only thing that
- * ever gets edited), recalculated for whatever granularity is on screen.
- * See utils/budget.ts's proratedBudgetAmount for the actual day/week/
- * month/year/all math — shared with BudgetDataView.vue/CategoriesDataView.vue.
+ * The category's budget for the active period (the whole family's in "Всі"),
+ * recalculated for whatever granularity is on screen, and what it took
+ * against it, both in the currency the budget was set in — see
+ * useCategoryBudgets. Shared with BudgetDataView.vue/CategoriesDataView.vue.
  */
-const displayBudgetAmount = computed(() => {
-  if (!props.category) return 0
-  const categoryId = props.category.id
-  return proratedBudgetAmount(
-    period,
-    (month) => budgetAmount(budgets.forCategory(categoryId, month)),
-    () => budgets.all.filter((b) => b.categoryId === categoryId).reduce((s, b) => s + budgetAmount(b), 0),
-  )
-})
+const budgetFigures = computed(() =>
+  props.category ? categoryBudgets.figuresFor(props.category.id, periodTransactions.value, total.value) : null,
+)
 
-/** A budget's amount in the shown currency (`props.currency`), 0 for none — see utils/budget.ts's budgetAmountIn. */
-function budgetAmount(b: Budget | undefined): number {
-  return b ? budgetAmountIn(b, props.currency, baseCurrency.convert) : 0
-}
-
-/** A short note on HOW displayBudgetAmount above was calculated — omitted for 'month' itself, where it's simply the amount as set, nothing to explain. */
+/** A short note on HOW budgetFigures above was calculated — omitted for 'month' itself, where it's simply the amount as set, nothing to explain. */
 const budgetCalcNoteKey = computed<MessageKey | null>(() => {
   switch (period.granularity) {
     case 'day':
@@ -157,9 +143,9 @@ const budgetCalcNoteKey = computed<MessageKey | null>(() => {
 })
 
 /** Shows the section whenever there's a prorated amount to display, or (failing that) editing is still possible so it's worth offering the "set a budget" placeholder. Hidden only for 'year'/'all' with nothing ever set — nothing to show, nothing to tap. */
-const showBudgetSection = computed(() => displayBudgetAmount.value > 0 || (!props.readonly && !!editMonthKey.value))
+const showBudgetSection = computed(() => !!budgetFigures.value || (!props.readonly && !!editMonthKey.value))
 
-const progress = computed(() => budgetProgress(total.value, displayBudgetAmount.value))
+const progress = computed(() => (budgetFigures.value ? budgetProgress(budgetFigures.value.spent, budgetFigures.value.amount) : null))
 
 // Exceeding an EXPENSE budget is bad (overspent) but exceeding an INCOME one
 // is good (earned more than planned) — the text must never flag the latter
@@ -172,97 +158,12 @@ const goodOver = computed(() => !!progress.value?.over && isIncome.value)
 
 const remainingLabel = computed(() => {
   const p = progress.value
-  if (!p) return ''
+  const f = budgetFigures.value
+  if (!p || !f) return ''
   const remaining = p.amount - p.spent
-  const amount = formatMoney(Math.abs(remaining), props.currency)
+  const amount = formatMoney(Math.abs(remaining), f.currency)
   return p.over ? t('categories.budgetOver', { amount }) : t('categories.budgetRemaining', { amount })
 })
-
-async function handleEntryConfirm(amount: number) {
-  const month = editMonthKey.value
-  if (!props.category || !month) return
-  if (amount <= 0) {
-    if (existingBudget.value) await budgets.remove(existingBudget.value.id)
-    return
-  }
-  if (existingBudget.value) {
-    await budgets.update(existingBudget.value.id, { amount, currency: props.currency })
-  } else {
-    await budgets.add({ categoryId: props.category.id, amount, currency: props.currency, period: 'monthly', month })
-  }
-}
-
-// --- quick-pick suggestions — same idea as BudgetDataView.vue's own (see
-// its own doc comment): last month's explicit budget, this month's actual so
-// far, and a rounded forecast from recent spend, each offered only when it
-// has something meaningful to suggest.
-function rolledTotalForMonth(categoryId: string, monthStart: number, monthEnd: number): number {
-  const childIds = new Set(categories.childrenOf(categoryId, true).map((c) => c.id))
-  let sum = 0
-  for (const tx of transactions.forPeriod(monthStart, monthEnd)) {
-    const id = tx.subcategoryId ?? tx.categoryId
-    if (id !== categoryId && !(id && childIds.has(id))) continue
-    sum += baseCurrency.amountInBase(tx)
-  }
-  return sum
-}
-
-const FORECAST_MONTHS = 3
-const forecastAmount = computed(() => {
-  if (!props.category || !editMonthKey.value) return 0
-  const catId = props.category.id
-  const { year: baseYear, month: baseMonth } = parseMonthKey(editMonthKey.value)
-  let sum = 0
-  let count = 0
-  for (let i = 1; i <= FORECAST_MONTHS; i++) {
-    const y = baseMonth - i < 0 ? baseYear - 1 : baseYear
-    const m = ((baseMonth - i) % 12 + 12) % 12
-    const monthTotal = rolledTotalForMonth(catId, startOfMonth(y, m), endOfMonth(y, m))
-    if (monthTotal > 0) {
-      sum += monthTotal
-      count++
-    }
-  }
-  return count > 0 ? sum / count : 0
-})
-
-interface QuickSuggestion {
-  key: string
-  label: string
-  amount: number
-}
-
-const quickSuggestions = computed<QuickSuggestion[]>(() => {
-  if (!props.category || !previousMonthKey.value) return []
-  const list: QuickSuggestion[] = []
-  const prevBudget = budgets.forCategory(props.category.id, previousMonthKey.value)
-  if (prevBudget) list.push({ key: 'previous', label: t('budget.quickPrevious'), amount: budgetAmount(prevBudget) })
-  if (total.value > 0) list.push({ key: 'current', label: t('budget.quickCurrent'), amount: total.value })
-  const forecast = forecastAmount.value
-  if (forecast > 0) {
-    const rounded = roundToNiceAmount(forecast)
-    if (!list.some((s) => s.amount === rounded)) list.push({ key: 'forecast', label: t('budget.quickForecast'), amount: rounded })
-  }
-  return list
-})
-
-// Opening the keypad with nothing set yet starts from last month's budget
-// (a deliberate past decision) or, failing that, the rounded forecast —
-// same priority BudgetDataView.vue's own entryInitialValue uses.
-const entryInitialValue = computed(() => {
-  if (existingBudget.value) return budgetAmount(existingBudget.value)
-  if (!props.category || !previousMonthKey.value) return null
-  const prevBudget = budgetAmount(budgets.forCategory(props.category.id, previousMonthKey.value))
-  if (prevBudget) return prevBudget
-  const forecast = forecastAmount.value
-  return forecast > 0 ? roundToNiceAmount(forecast) : null
-})
-
-/** Applies a quick-pick suggestion straight away (no extra confirm tap) and closes the popup. */
-async function quickApply(amount: number) {
-  await handleEntryConfirm(amount)
-  showBudgetEntry.value = false
-}
 </script>
 
 <template>
@@ -298,11 +199,11 @@ async function quickApply(amount: number) {
         >
           <CategoryBudgetIcon :icon="category.icon" :color="category.color" :pct="progress?.pct" :size="44" />
           <div class="budget-info">
-            <span v-if="displayBudgetAmount > 0" :class="{ bad: badOver, good: goodOver }">
-              {{ t('categories.detail.spentOf', { spent: formatMoney(total, currency), budget: formatMoney(displayBudgetAmount, currency) }) }}
+            <span v-if="budgetFigures" :class="{ bad: badOver, good: goodOver }">
+              {{ t('categories.detail.spentOf', { spent: formatMoney(budgetFigures.spent, budgetFigures.currency), budget: formatMoney(budgetFigures.amount, budgetFigures.currency) }) }}
             </span>
             <span v-else class="budget-placeholder">{{ t('budget.setAmount') }}</span>
-            <span v-if="displayBudgetAmount > 0" class="budget-remaining" :class="{ bad: badOver, good: goodOver }">{{ remainingLabel }}</span>
+            <span v-if="budgetFigures" class="budget-remaining" :class="{ bad: badOver, good: goodOver }">{{ remainingLabel }}</span>
             <span v-if="budgetCalcNoteKey" class="budget-note">{{ t(budgetCalcNoteKey) }}</span>
           </div>
         </div>
@@ -333,29 +234,12 @@ async function quickApply(amount: number) {
     </template>
   </Modal>
 
-  <AmountEntryModal
+  <BudgetEntryModal
     :open="showBudgetEntry"
-    :title="category?.name ?? ''"
-    :initial-value="entryInitialValue"
-    :currency="currency"
-    :label="t('categories.detail.monthlyBudget')"
-    :accent-color="category?.color"
+    :category="category"
+    :month="editMonthKey"
     @close="showBudgetEntry = false"
-    @confirm="handleEntryConfirm"
-  >
-    <div v-if="quickSuggestions.length" class="quick-row">
-      <button
-        v-for="s in quickSuggestions"
-        :key="s.key"
-        type="button"
-        class="quick-btn"
-        @click="quickApply(s.amount)"
-      >
-        <span class="quick-title">{{ s.label }}</span>
-        <span class="quick-sub">{{ formatMoney(s.amount, currency) }}</span>
-      </button>
-    </div>
-  </AmountEntryModal>
+  />
 </template>
 
 <style lang="scss" scoped>
@@ -491,11 +375,4 @@ async function quickApply(amount: number) {
   font-size: var(--fs-caption-sm);
   color: var(--text-muted);
 }
-
-// Quick-pick row injected into AmountEntryModal.vue's default slot — see
-// BudgetDataView.vue's own copy of this same recipe.
-
-
-
-
 </style>
