@@ -24,8 +24,9 @@ afterEach(() => {
   locale.value = 'uk'
 })
 
-// What format.ts did before it cached its formatters: a fresh one per call.
-// Every cached call must keep returning exactly these strings.
+// What format.ts did before it cached its formatters: a fresh one per call,
+// with each currency's own number of decimals (none for JPY). Every cached
+// call must keep returning exactly these strings.
 const NativeNumberFormat = Intl.NumberFormat
 const NativeDateTimeFormat = Intl.DateTimeFormat
 
@@ -35,7 +36,6 @@ function uncachedMoney(amount: number, currency: string, tag: string, currencyDi
     currency,
     currencyDisplay,
     signDisplay: signed ? 'exceptZero' : 'auto',
-    maximumFractionDigits: 2,
     trailingZeroDisplay: 'stripIfInteger',
   }).format(amount)
 }
@@ -112,19 +112,27 @@ describe('formatMoney', () => {
       for (let i = 0; i < 50; i++) {
         for (const currency of ['CHF', 'SEK', 'NOK']) format.formatMoney(i * 10.5, currency)
       }
-      expect(constructed).toHaveBeenCalledTimes(3)
+      // One formatter each, plus one lookup of each currency's decimals (utils/money.ts).
+      expect(constructed).toHaveBeenCalledTimes(6)
       format.formatMoney(1, 'CHF', { signed: true })
       format.formatMoney(1, 'CHF', { currencyDisplay: 'code' })
       format.formatMoneyAs(1, 'CHF', 'us')
-      expect(constructed).toHaveBeenCalledTimes(6)
+      expect(constructed).toHaveBeenCalledTimes(9)
     } finally {
       constructed.mockRestore()
     }
   })
 
-  it('caches nothing for a currency code Intl rejects', () => {
-    expect(() => format.formatMoney(1, 'NOT-A-CODE')).toThrow(RangeError)
-    expect(() => format.formatMoney(1, 'NOT-A-CODE')).toThrow(RangeError)
+  it('shows the number and the code for a currency code Intl rejects, rather than throwing', () => {
+    expect(format.formatMoney(1, 'NOT-A-CODE')).toBe('1 NOT-A-CODE')
+    expect(format.formatMoney(-2.5, 'XX', { signed: true })).toBe('-2,5 XX')
+  })
+
+  it('rounds on the decimal figure, in the currency’s own decimals, and never shows -0', () => {
+    expect(format.formatMoneyAs(1.005, 'USD', 'us')).toBe('$1.01')
+    expect(format.formatMoneyAs(-2.8e-17, 'USD', 'us')).toBe('$0')
+    expect(format.formatMoneyAs(81.6, 'JPY', 'us')).toBe('¥82')
+    expect(format.formatMoneyAs(1.2345, 'KWD', 'us', { currencyDisplay: 'code' })).toBe(uncachedMoney(1.235, 'KWD', 'en-US', 'code'))
   })
 })
 
@@ -266,5 +274,23 @@ describe('saved format settings', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('dates in words', () => {
+  it('fullDateLabel follows the language, Intl doing the grammar', () => {
+    const day = new Date(2026, 11, 12)
+    locale.value = 'en'
+    expect(format.fullDateLabel(day)).toBe('Saturday, December 12, 2026')
+    locale.value = 'uk'
+    expect(format.fullDateLabel(day)).toBe(new NativeDateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(day).replace(/^./, (c) => c.toUpperCase()))
+  })
+
+  it('relativeTime is worded by Intl, and a moment ahead reads as now', () => {
+    const now = new Date(2026, 11, 12, 12).getTime()
+    locale.value = 'en'
+    expect(format.relativeTime(now - 2 * 3600_000, now)).toBe('2 hours ago')
+    expect(format.relativeTime(now - 26 * 3600_000, now)).toBe('yesterday')
+    expect(format.relativeTime(now + 60_000, now)).toBe('now')
   })
 })

@@ -41,7 +41,7 @@ function pick(name: string) {
 
 <template>
   <div class="picker">
-    <input v-model="query" type="text" :placeholder="t('common.searchIcon')" class="search" />
+    <input v-model="query" type="text" :placeholder="t('common.searchIcon')" :aria-label="t('common.searchIcon')" class="search" />
     <div class="grid scrollbar-none">
       <button
         v-for="name in results"

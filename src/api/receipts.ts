@@ -30,14 +30,18 @@ export interface ScanReceiptResult {
   operations: ScannedOperation[]
 }
 
+// Бекенд сам чекає на Gemini до 2 хв на модель і перебирає кілька моделей
+// (див. backend/src/util/gemini.js), тож типові 30 с http.ts обірвали б скан,
+// який ще мав шанс вдатися. Але й не без кінця: завислий запит інакше
+// крутився б вічно.
+const SCAN_TIMEOUT_MS = 5 * 60_000
+
 /**
  * POST /api/receipts/scan — надсилає фото чека, повертає розпізнаний
  * чернетковий список операцій (нічого не зберігається на бекенді).
+ * `signal` скасовує запит (закрили вікно чи почали інший скан).
  */
-export async function scanReceipt(imageBase64: string, mimeType: string): Promise<ScanReceiptResult> {
-  // Без обмеження часу: бекенд сам чекає на Gemini до 2 хв на модель і
-  // перебирає кілька моделей (див. backend/src/util/gemini.js), тож
-  // типовий таймаут http.ts обірвав би скан, який ще мав шанс вдатися.
-  const { data } = await http.post<ScanReceiptResult>('/receipts/scan', { image: imageBase64, mimeType }, { timeout: 0 })
+export async function scanReceipt(imageBase64: string, mimeType: string, signal?: AbortSignal): Promise<ScanReceiptResult> {
+  const { data } = await http.post<ScanReceiptResult>('/receipts/scan', { image: imageBase64, mimeType }, { timeout: SCAN_TIMEOUT_MS, signal })
   return data
 }

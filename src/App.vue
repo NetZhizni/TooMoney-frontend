@@ -5,6 +5,7 @@
   import SideNav from './components/layout/SideNav.vue'
   import LoginView from './views/LoginView.vue'
   import ServerSetupView from './views/ServerSetupView.vue'
+  import ServerUnreachableView from './views/ServerUnreachableView.vue'
   import OnboardingView from './views/OnboardingView.vue'
   import LanguageOnboardingView from './views/LanguageOnboardingView.vue'
   import BaseCurrencyOnboardingView from './views/BaseCurrencyOnboardingView.vue'
@@ -14,6 +15,8 @@
   import ReceiptEditModal from './components/transactions/ReceiptEditModal.vue'
   import ConfirmDialog from './components/common/ConfirmDialog.vue'
   import { seedDefaultsIfEmpty } from './db/seed'
+  import { pullEntity } from './db/sync'
+  import { hasConfiguredServer } from './config/serverConfig'
   import { hasNoOwnDataYet, markOnboardingDone } from './db/onboarding'
   import { useAuthStore } from './stores/auth'
   import { useServerStore } from './stores/server'
@@ -134,6 +137,15 @@
   void server.init()
 
   const dataReady = ref(false)
+  // What stopped loading this profile's data (IndexedDB unavailable, storage
+  // full, a broken default-category seed) — shown on the splash with a retry
+  // instead of "Завантаження…" forever.
+  const bootError = ref<string | null>(null)
+  // Bumped by every load: one still running for a profile that has since
+  // been replaced (the cached profile A booted with, then Firebase restoring
+  // account B) mustn't mark B's data ready, show A's onboarding, or book
+  // A's recurring operations.
+  let bootRun = 0
   // Whether OnboardingView.vue's "start fresh or import a backup?" choice is
   // currently pending for the signed-in profile — see loadForCurrentUser and
   // db/onboarding.ts's hasNoOwnDataYet. `onboardingUid` isn't reactive on
@@ -143,6 +155,8 @@
   let onboardingUid: string | null = null
 
   function resetAllStores() {
+    bootRun++
+    bootError.value = null
     viewAs.reset()
     settings.reset()
     accounts.reset()
@@ -162,8 +176,9 @@
     onboardingUid = null
   }
 
-  async function proceedLoadingData(uid: string) {
+  async function proceedLoadingData(uid: string, run: number) {
     await seedDefaultsIfEmpty(uid)
+    if (run !== bootRun) return
     await Promise.all([
       settings.load(),
       accounts.load(),
@@ -179,9 +194,48 @@
       allBudgets.load(),
       allReceipts.load(),
     ])
-    await templates.runDueGeneration()
+    if (run !== bootRun) return
     dataReady.value = true
+    // Not awaited: booking what fell due doesn't hold the app up, and the
+    // stores' live queries show what it books as soon as it's written.
+    void generateDueRecurring(uid, run)
   }
+
+  // Bounds how long generateDueRecurring waits for the server's templates.
+  const FRESH_TEMPLATES_TIMEOUT_MS = 5_000
+
+  /**
+   * Books the recurring operations that fell due (see db/recurring.ts). With
+   * a server, the family's templates are pulled first, so a schedule another
+   * device already moved along isn't booked here again from this device's
+   * stale copy (and an edit made there isn't overwritten with it) — for a
+   * few seconds at most, so a slow or unreachable server never holds it back.
+   * Offline, it books from what's on the device: every device derives the
+   * same id for an occurrence, so whatever another one booked too still ends
+   * up as one operation (see occurrenceId). Failures are logged, not fatal:
+   * the next run (the app coming back into view) picks the occurrences up.
+   */
+  async function generateDueRecurring(uid: string, run: number) {
+    try {
+      if (hasConfiguredServer() && navigator.onLine) {
+        await Promise.race([
+          pullEntity('recurringTemplates', { scope: 'all' }).catch((error) => console.warn('[recurring] template pull failed, booking from the device copy', error)),
+          new Promise((resolve) => setTimeout(resolve, FRESH_TEMPLATES_TIMEOUT_MS)),
+        ])
+      }
+      if (run !== bootRun || authStore.uid !== uid) return
+      await templates.runDueGeneration()
+    } catch (error) {
+      console.error('[recurring] booking due occurrences failed', error)
+    }
+  }
+
+  // An installed PWA can stay open for days: what falls due meanwhile is
+  // booked when it comes back into view, not only on a fresh start.
+  document.addEventListener('visibilitychange', () => {
+    const uid = authStore.uid
+    if (document.visibilityState === 'visible' && dataReady.value && uid) void generateDueRecurring(uid, bootRun)
+  })
 
   /**
    * Gates on hasNoOwnDataYet() before ever seeding/loading anything — see its
@@ -191,23 +245,46 @@
    * proceedLoadingData like every other login does.
    */
   async function loadForCurrentUser(uid: string) {
+    const run = ++bootRun
     dataReady.value = false
-    if (await hasNoOwnDataYet(uid)) {
-      onboardingUid = uid
-      needsOnboarding.value = true
-      return
+    bootError.value = null
+    try {
+      if (await hasNoOwnDataYet(uid)) {
+        if (run !== bootRun) return
+        onboardingUid = uid
+        needsOnboarding.value = true
+        return
+      }
+      if (run !== bootRun) return
+      await proceedLoadingData(uid, run)
+    } catch (error) {
+      console.error('[boot] loading the profile’s data failed', error)
+      if (run === bootRun) bootError.value = (error as Error)?.message || String(error)
     }
-    await proceedLoadingData(uid)
   }
 
   async function handleOnboardingDone() {
     needsOnboarding.value = false
     const uid = onboardingUid
     onboardingUid = null
-    if (uid) {
+    if (!uid) return
+    const run = ++bootRun
+    bootError.value = null
+    try {
       await markOnboardingDone(uid)
-      await proceedLoadingData(uid)
+      if (run !== bootRun) return
+      await proceedLoadingData(uid, run)
+    } catch (error) {
+      console.error('[boot] loading the profile’s data failed', error)
+      if (run === bootRun) bootError.value = (error as Error)?.message || String(error)
     }
+  }
+
+  /** The splash's "Спробувати ще" after a failed load: everything from scratch, as on sign-in. */
+  function retryBoot() {
+    const uid = authStore.profile?.uid
+    resetAllStores()
+    if (authStore.ready && uid) void loadForCurrentUser(uid)
   }
 
   // Re-runs whenever auth resolves or the signed-in profile changes (sign-in,
@@ -231,7 +308,7 @@
     [() => authStore.ready, () => authStore.profile?.uid ?? null],
     ([ready, uid]) => {
       resetAllStores()
-      if (ready && uid) loadForCurrentUser(uid)
+      if (ready && uid) void loadForCurrentUser(uid)
     },
     { immediate: true },
   )
@@ -254,7 +331,9 @@
     () => `${viewAs.mode}:${viewAs.effectiveUid ?? ''}`,
     () => {
       if (!dataReady.value) return
-      void Promise.all([accounts.load(), transactions.load(), budgets.load(), receipts.load()])
+      Promise.all([accounts.load(), transactions.load(), budgets.load(), receipts.load()]).catch((error) =>
+        console.error('[view-as] reloading the profile-scoped stores failed', error),
+      )
     },
   )
 </script>
@@ -272,6 +351,7 @@
   >
     {{ t('common.loading') }}
   </div>
+  <ServerUnreachableView v-else-if="server.mode === 'unconfigured' && server.unreachableUrl" />
   <ServerSetupView v-else-if="server.mode === 'unconfigured'" @back="needsBaseCurrencyChoice = true" />
   <div
     v-else-if="!authStore.ready"
@@ -297,6 +377,15 @@
       </main>
       <BottomNav class="bottom-nav-slot" />
     </div>
+  </div>
+  <div
+    v-else-if="bootError"
+    class="boot-splash boot-error"
+    role="alert"
+  >
+    <p>{{ t('common.bootFailed') }}</p>
+    <p class="hint">{{ bootError }}</p>
+    <button type="button" class="btn btn-primary" @click="retryBoot">{{ t('common.retry') }}</button>
   </div>
   <div
     v-else
@@ -345,8 +434,10 @@
     :danger="popups.confirm.danger"
     :secondary-label="popups.confirm.secondaryLabel"
     :hide-confirm="!popups.confirm.onConfirm"
-    @close="popups.closeConfirm()"
-    @confirm="popups.confirm.onConfirm?.()"
+    :busy="popups.confirm.busy"
+    :error="popups.confirm.error"
+    @close="popups.dismissConfirm()"
+    @confirm="popups.runConfirm()"
     @secondary="popups.confirm.onSecondary?.()"
   />
 </template>
@@ -465,6 +556,16 @@
     color: var(--text-muted);
     text-align: center;
     padding: 24px;
+  }
+
+  .boot-error {
+    flex-direction: column;
+    gap: 12px;
+    color: var(--text);
+
+    p {
+      margin: 0;
+    }
   }
 
   @include laptop() {

@@ -1,17 +1,14 @@
 import { db, type UserDirectoryEntry } from './schema'
-import { deleteAndQueue, pullEntity } from './sync'
+import { atomically, deleteAndQueue, pullEntity, putAndQueue } from './sync'
 import { downloadFile } from '../utils/download'
 import { newId } from '../utils/id'
+import { isValidAmount } from '../utils/money'
 import { isCrossProfileTransfer } from '../utils/transferAnalytics'
 import { monthKeyFromTimestamp } from '../utils/budget'
 import http from '../api/http'
-import { useAccountsStore } from '../stores/accounts'
 import { useCategoriesStore } from '../stores/categories'
 import { useTagsStore } from '../stores/tags'
-import { useTransactionsStore } from '../stores/transactions'
 import { useTemplatesStore } from '../stores/templates'
-import { useBudgetsStore } from '../stores/budgets'
-import { useReceiptsStore } from '../stores/receipts'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'
 import { useViewAsStore } from '../stores/viewAs'
@@ -415,6 +412,7 @@ export async function mergeBackupFile(payload: unknown): Promise<void> {
   if (isFamilyBackup(payload)) {
     const email = useAuthStore().profile?.email
     if (!email) throw new Error(t('sync.mustSignIn'))
+    validateFamilyBackup(payload)
     const match = matchFamilyBackupUser(payload, email)
     if (!match) throw new Error(t('sync.familyBackupEmailNotFound'))
     await mergeData(extractPersonalSlice(payload, match.id))
@@ -473,15 +471,161 @@ function dominantOwnerId(rows: { ownerId: string }[]): string | undefined {
   return dominant
 }
 
-/** Common validation for importData()/mergeData() — returns the uid everything below gets stamped with. */
-function assertImportable(payload: BackupPayload): string {
-  if (!payload || payload.version !== 1) throw new Error(t('sync.unsupportedBackupFormat'))
+// ---------- Checking a file before anything is touched ----------
+//
+// A backup is read whole and checked whole before the first write: a file
+// that's been cut short, edited by hand or written by another app version
+// (no `transactions` list, an amount saved as text, a currency "XX") is
+// refused as it stands. Taken further, it would fail partway through — and
+// a restore that replaces has by then already deleted this profile's data,
+// on the server and every family device too — or it would land, and one bad
+// amount or currency code would then break every list it's shown in.
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0
+const isOptionalId = (v: unknown) => v == null || isId(v)
+const isText = (v: unknown): v is string => typeof v === 'string'
+const isOptionalText = (v: unknown) => v == null || isText(v)
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isOptionalTime = (v: unknown) => v == null || isTime(v)
+/** Any amount the server can keep, negative included (an initial balance on a card in debt). */
+const isAmount = (v: unknown): v is number => typeof v === 'number' && isValidAmount(v)
+const isNonNegativeAmount = (v: unknown) => isAmount(v) && v >= 0
+const isOptionalNonNegativeAmount = (v: unknown) => v == null || isNonNegativeAmount(v)
+/** An ISO 4217-shaped code: what formatMoney can render. */
+const isCurrency = (v: unknown): v is string => typeof v === 'string' && /^[A-Z]{3}$/.test(v)
+const isOptionalCurrency = (v: unknown) => v == null || isCurrency(v)
+const isOptionalIdList = (v: unknown) => v == null || (Array.isArray(v) && v.every(isId))
+const TRANSACTION_TYPES = new Set(['expense', 'income', 'transfer'])
+const FREQUENCIES = new Set(['daily', 'weekly', 'monthly', 'yearly'])
+const THEMES = new Set(['system', 'light', 'dark'])
+
+function isValidAccount(a: unknown): boolean {
+  return isRecord(a) && isId(a.id) && isId(a.ownerId) && isText(a.name) && isCurrency(a.currency) && isAmount(a.initialBalance)
+}
+
+function isValidCategory(c: unknown): boolean {
+  return (
+    isRecord(c) && isId(c.id) && isText(c.name) && (c.kind === 'expense' || c.kind === 'income') && isOptionalId(c.parentId) && isOptionalCurrency(c.currency)
+  )
+}
+
+function isValidTag(tg: unknown): boolean {
+  return isRecord(tg) && isId(tg.id) && isText(tg.name) && isOptionalText(tg.color)
+}
+
+function isValidTransaction(tx: unknown): boolean {
+  return (
+    isRecord(tx) &&
+    isId(tx.id) &&
+    isId(tx.ownerId) &&
+    TRANSACTION_TYPES.has(tx.type as string) &&
+    isTime(tx.date) &&
+    isId(tx.accountId) &&
+    isOptionalId(tx.toAccountId) &&
+    isOptionalId(tx.categoryId) &&
+    isOptionalId(tx.subcategoryId) &&
+    // Signed allowed: utils/transactionAmounts.ts reads either side by its
+    // absolute value, which older rows rely on.
+    isAmount(tx.amount) &&
+    isCurrency(tx.currency) &&
+    (tx.toAmount == null || isAmount(tx.toAmount)) &&
+    isOptionalCurrency(tx.toCurrency) &&
+    isOptionalText(tx.note) &&
+    isOptionalIdList(tx.tagIds)
+  )
+}
+
+function isValidTemplate(r: unknown): boolean {
+  return (
+    isRecord(r) &&
+    isId(r.id) &&
+    isId(r.ownerId) &&
+    TRANSACTION_TYPES.has(r.type as string) &&
+    isId(r.accountId) &&
+    isOptionalId(r.toAccountId) &&
+    isOptionalId(r.categoryId) &&
+    isOptionalId(r.subcategoryId) &&
+    isNonNegativeAmount(r.amount) &&
+    isCurrency(r.currency) &&
+    isOptionalNonNegativeAmount(r.toAmount) &&
+    isOptionalCurrency(r.toCurrency) &&
+    FREQUENCIES.has(r.frequency as string) &&
+    typeof r.interval === 'number' &&
+    Number.isFinite(r.interval) &&
+    r.interval >= 1 &&
+    isTime(r.startDate) &&
+    isTime(r.nextDate) &&
+    isOptionalTime(r.endDate) &&
+    isOptionalIdList(r.tagIds)
+  )
+}
+
+function isValidBudget(b: unknown): boolean {
+  return (
+    isRecord(b) &&
+    isId(b.id) &&
+    isId(b.ownerId) &&
+    isId(b.categoryId) &&
+    isNonNegativeAmount(b.amount) &&
+    isOptionalCurrency(b.currency) &&
+    // A file from before Budget.month falls back to the month it was created in (see applyBackup).
+    (b.month == null ? isTime(b.createdAt) : typeof b.month === 'string' && /^\d{4}-\d{2}$/.test(b.month))
+  )
+}
+
+function isValidReceipt(r: unknown): boolean {
+  return (
+    isRecord(r) &&
+    isId(r.id) &&
+    isId(r.ownerId) &&
+    isOptionalText(r.merchant) &&
+    isOptionalTime(r.date) &&
+    isOptionalCurrency(r.currency) &&
+    isOptionalNonNegativeAmount(r.total) &&
+    isOptionalNonNegativeAmount(r.chargedAmount) &&
+    isOptionalId(r.accountId)
+  )
+}
+
+/** Throws `sync.unsupportedBackupFormat` unless `payload` is a personal backup (BackupPayload) whose every record is one this app can restore and show. */
+export function validateBackup(payload: unknown): asserts payload is BackupPayload {
+  const ok =
+    isRecord(payload) &&
+    payload.version === 1 &&
+    Array.isArray(payload.accounts) &&
+    payload.accounts.every(isValidAccount) &&
+    Array.isArray(payload.categories) &&
+    payload.categories.every(isValidCategory) &&
+    Array.isArray(payload.transactions) &&
+    payload.transactions.every(isValidTransaction) &&
+    Array.isArray(payload.templates) &&
+    payload.templates.every(isValidTemplate) &&
+    Array.isArray(payload.budgets) &&
+    payload.budgets.every(isValidBudget) &&
+    (payload.receipts == null || (Array.isArray(payload.receipts) && payload.receipts.every(isValidReceipt))) &&
+    (payload.tags == null || (Array.isArray(payload.tags) && payload.tags.every(isValidTag)))
+  if (!ok) throw new Error(t('sync.unsupportedBackupFormat'))
+}
+
+/** The checks a family backup's own lists need before one member's slice can be cut out of it (see extractPersonalSlice) — the slice itself then goes through validateBackup. */
+function validateFamilyBackup(payload: FamilyBackupPayload): void {
+  const p = payload as unknown as Record<string, unknown>
+  const lists = ['users', 'accounts', 'categories', 'transactions', 'templates', 'budgets', 'receipts', 'tags']
+  const ok =
+    lists.every((key) => Array.isArray(p[key])) &&
+    payload.users.every((u) => isRecord(u) && isId(u.id) && isText(u.email)) &&
+    payload.transactions.every((tx) => isRecord(tx) && isId(tx.ownerId) && Array.isArray(tx.participantIds))
+  if (!ok) throw new Error(t('sync.unsupportedBackupFormat'))
+}
+
+/** Common checks for importData()/mergeData(), all made before anything is written — returns the uid everything below gets stamped with. */
+function assertImportable(payload: unknown): string {
+  validateBackup(payload)
   const ownerId = useAuthStore().uid
   if (!ownerId) throw new Error(t('sync.mustSignIn'))
-  // Fail before touching anything rather than partway through — every store
-  // mutation below would eventually hit this same guard (see
-  // stores/guards.ts), but only after some of the raw deletes/creates
-  // further down had already run.
+  // Every store mutation would hit this same guard (see stores/guards.ts) —
+  // checked here so a restore is refused whole rather than partway through.
   if (useViewAsStore().isReadOnly) throw new Error(t('errors.readOnlyProfile'))
   return ownerId
 }
@@ -499,7 +643,8 @@ function assertImportable(payload: BackupPayload): string {
  * the server nothing of yours is left on it — only such a transfer from
  * someone else still keeps it there (the server refuses deleting an
  * account in use; it comes back, holding just that transfer). Categories
- * and tags are never wiped here — see applyBackup()'s doc comment.
+ * and tags are never wiped here — see applyBackup()'s doc comment. Runs
+ * inside importData()'s transaction (see atomically).
  */
 async function wipeOwnPersonalData(ownerId: string): Promise<void> {
   const [ownAccounts, ownTransactions, ownTemplates, ownBudgets, ownReceipts] = await Promise.all([
@@ -509,17 +654,19 @@ async function wipeOwnPersonalData(ownerId: string): Promise<void> {
     db.budgets.where('ownerId').equals(ownerId).toArray(),
     db.receipts.where('ownerId').equals(ownerId).toArray(),
   ])
-  const ownAccountIds = ownAccounts.map((a) => a.id)
-  const ownTransactionIds = ownTransactions.map((tx) => tx.id)
-  const ownTemplateIds = ownTemplates.map((rec) => rec.id)
-  const ownBudgetIds = ownBudgets.map((b) => b.id)
-  const ownReceiptIds = ownReceipts.map((r) => r.id)
 
-  await deleteAndQueue('transactions', ownerId, ownTransactionIds)
-  await deleteAndQueue('accounts', ownerId, ownAccountIds)
-  await deleteAndQueue('recurringTemplates', ownerId, ownTemplateIds)
-  await deleteAndQueue('budgets', ownerId, ownBudgetIds)
-  await deleteAndQueue('receipts', ownerId, ownReceiptIds)
+  await deleteAndQueue('transactions', ownerId, ownTransactions.map((tx) => tx.id))
+  await deleteAndQueue('accounts', ownerId, ownAccounts.map((a) => a.id))
+  await deleteAndQueue('recurringTemplates', ownerId, ownTemplates.map((rec) => rec.id))
+  await deleteAndQueue('budgets', ownerId, ownBudgets.map((b) => b.id))
+  await deleteAndQueue('receipts', ownerId, ownReceipts.map((r) => r.id))
+}
+
+/** `id` re-pointed through `map`, or kept as it was when the map doesn't know it. */
+function remapped(id: string | undefined, map: Map<string, string>): string | undefined
+function remapped(id: string | null | undefined, map: Map<string, string>): string | null | undefined
+function remapped(id: string | null | undefined, map: Map<string, string>): string | null | undefined {
+  return id ? (map.get(id) ?? id) : id
 }
 
 /**
@@ -543,16 +690,16 @@ async function wipeOwnPersonalData(ownerId: string): Promise<void> {
  * Categories and tags are the exception: shared, family-wide resources (see
  * stores/categories.ts, stores/tags.ts), so they're never deleted here —
  * only reconciled against what the family already has (see below).
+ *
+ * Every row is built in memory first, with its new id, and each entity then
+ * goes to Dexie and the outbox in one write (putAndQueue) — not a store
+ * add() per row, each of which re-runs that store's liveQuery over its whole
+ * table: thousands of operations took minutes that way. Runs inside the
+ * caller's transaction (see atomically), so a failure anywhere writes nothing.
  */
 async function applyBackup(payload: BackupPayload, ownerId: string): Promise<void> {
-  const accounts = useAccountsStore()
-  const categories = useCategoriesStore()
-  const tags = useTagsStore()
-  const transactions = useTransactionsStore()
-  const templates = useTemplatesStore()
-  const budgets = useBudgetsStore()
-  const receipts = useReceiptsStore()
-  const settings = useSettingsStore()
+  const baseCurrency = useSettingsStore().baseCurrency
+  const now = Date.now()
 
   const payloadReceipts = payload.receipts ?? []
   const sourceOwnerId =
@@ -564,19 +711,22 @@ async function applyBackup(payload: BackupPayload, ownerId: string): Promise<voi
   const budgetsToImport = payload.budgets.filter((b) => b.ownerId === sourceOwnerId)
   const receiptsToImport = payloadReceipts.filter((r) => r.ownerId === sourceOwnerId)
 
-  // Every doc below gets a brand-new id on the way in (accounts.add/etc.
-  // always mint one — see newId() in each store), so any relational field
-  // that still pointed at the OLD id (a transaction's accountId/categoryId,
-  // a category's parentId, ...) would dangle once the originals are gone:
-  // the transaction list would render the operation with an unknown-category
-  // "?" icon, a "—" amount, and "? → ?" for a transfer. These maps let every
-  // reference below get re-pointed at the freshly-minted id instead.
+  // Every doc below gets a brand-new id on the way in, so any relational
+  // field that still pointed at the OLD id (a transaction's accountId/
+  // categoryId, a category's parentId, ...) would dangle once the originals
+  // are gone: the transaction list would render the operation with an
+  // unknown-category "?" icon, a "—" amount, and "? → ?" for a transfer.
+  // These maps let every reference below get re-pointed at the
+  // freshly-minted id instead.
   const accountIdMap = new Map<string, string>()
-  for (const a of accountsToImport) {
+  const ownAccounts = await db.accounts.where('ownerId').equals(ownerId).toArray()
+  let nextAccountOrder = ownAccounts.length ? Math.max(...ownAccounts.map((a) => a.order)) + 1 : 0
+  const newAccounts: Account[] = accountsToImport.map((a) => {
     const { id: oldId, ownerId: _o, createdAt: _c, order: _ord, ...rest } = a
-    const created = await accounts.add(rest)
-    accountIdMap.set(oldId, created.id)
-  }
+    const account: Account = { ...rest, currency: rest.currency || baseCurrency, id: newId(), ownerId, order: nextAccountOrder++, createdAt: now }
+    accountIdMap.set(oldId, account.id)
+    return account
+  })
 
   // Categories can reference each other via parentId, but the export order
   // doesn't guarantee a parent comes before its children (each `order` is
@@ -585,33 +735,42 @@ async function applyBackup(payload: BackupPayload, ownerId: string): Promise<voi
   // parentId at its already-imported parent's new id.
   //
   // Nothing here is ever deleted (see the doc comment above) — a category
-  // already matching one the family has (by kind/name/parent) is reused as
-  // -is instead of creating a duplicate; only a genuinely new one gets
-  // added. `liveCategories` is seeded from the store and updated locally as
-  // this loop creates rows, since the store's own reactive list only
-  // catches up on the next Dexie liveQuery tick.
+  // already matching one the family has (by kind/name/parent) is reused
+  // as-is instead of creating a duplicate; only a genuinely new one gets
+  // added. `liveCategories` starts from what the family has and grows as
+  // this loop creates rows.
   const categoryIdMap = new Map<string, string>()
-  const liveCategories = [...categories.all]
+  const liveCategories = await db.categories.toArray()
+  const newCategories: Category[] = []
   let remainingCategories = [...payload.categories]
   while (remainingCategories.length) {
-    const ready = remainingCategories.filter((c) => c.parentId === null || categoryIdMap.has(c.parentId))
+    const ready = remainingCategories.filter((c) => c.parentId == null || categoryIdMap.has(c.parentId))
     // A dangling/cyclic parentId shouldn't happen in a well-formed export,
     // but fall back to importing everything left as top-level rather than
     // looping forever or silently dropping categories.
     const batch = ready.length ? ready : remainingCategories
     for (const c of batch) {
       const { id: oldId, ownerId: _o, createdAt: _c, order: _ord, parentId, ...rest } = c
-      const newParentId = parentId !== null ? (categoryIdMap.get(parentId) ?? null) : null
+      const newParentId = parentId != null ? (categoryIdMap.get(parentId) ?? null) : null
       const match = liveCategories.find((x) => x.parentId === newParentId && x.kind === rest.kind && x.name === rest.name)
-      let resolvedId: string
       if (match) {
-        resolvedId = match.id
-      } else {
-        const created = await categories.add({ ...rest, parentId: newParentId })
-        liveCategories.push(created)
-        resolvedId = created.id
+        categoryIdMap.set(oldId, match.id)
+        continue
       }
-      categoryIdMap.set(oldId, resolvedId)
+      const siblings = liveCategories.filter((x) => x.parentId === newParentId)
+      // Only a top-level category carries its own currency; a subcategory inherits its parent's.
+      const category: Category = {
+        ...rest,
+        parentId: newParentId,
+        currency: newParentId ? undefined : rest.currency || baseCurrency,
+        id: newId(),
+        ownerId,
+        order: siblings.length ? Math.max(...siblings.map((x) => x.order)) + 1 : 0,
+        createdAt: now,
+      }
+      liveCategories.push(category)
+      newCategories.push(category)
+      categoryIdMap.set(oldId, category.id)
     }
     const batchIds = new Set(batch.map((c) => c.id))
     remainingCategories = remainingCategories.filter((c) => !batchIds.has(c.id))
@@ -622,52 +781,55 @@ async function applyBackup(payload: BackupPayload, ownerId: string): Promise<voi
   // just a single pass. A transaction's own tagIds are remapped through this
   // further down, once every tag has a resolved (matched-or-created) id.
   const tagIdMap = new Map<string, string>()
-  const liveTags = [...tags.all]
+  const liveTags = await db.tags.toArray()
+  const newTags: Tag[] = []
   for (const tg of payload.tags ?? []) {
     const match = liveTags.find((x) => x.name === tg.name)
-    let resolvedId: string
     if (match) {
-      resolvedId = match.id
-    } else {
-      const created = await tags.add({ name: tg.name, color: tg.color, archived: tg.archived ?? false })
-      liveTags.push(created)
-      resolvedId = created.id
+      tagIdMap.set(tg.id, match.id)
+      continue
     }
-    tagIdMap.set(tg.id, resolvedId)
+    const tag: Tag = { name: tg.name, color: tg.color, archived: tg.archived ?? false, id: newId(), ownerId, createdAt: now }
+    liveTags.push(tag)
+    newTags.push(tag)
+    tagIdMap.set(tg.id, tag.id)
   }
+  // A ref that isn't in the map (payload.tags missing a row its own records
+  // reference) is dropped rather than left dangling. Optional chaining keeps
+  // an absent `tagIds` absent.
+  const remapTags = (tagIds: string[] | undefined) => tagIds?.map((id) => tagIdMap.get(id)).filter((id): id is string => !!id)
 
-  // Templates only reference accounts/categories, so they can go in right
-  // after those maps are ready — before transactions, since a transaction
-  // generated from a template points back at it via templateId.
+  // Templates only reference accounts/categories — a transaction generated
+  // from a template points back at it via templateId.
   const templateIdMap = new Map<string, string>()
-  for (const rec of templatesToImport) {
+  const newTemplates: RecurringTemplate[] = templatesToImport.map((rec) => {
     const { id: oldId, ownerId: _o, createdAt: _c, accountId, toAccountId, categoryId, subcategoryId, tagIds, ...rest } = rec
-    const created = await templates.add({
+    const template: RecurringTemplate = {
       ...rest,
-      accountId: accountIdMap.get(accountId) ?? accountId,
-      toAccountId: toAccountId ? (accountIdMap.get(toAccountId) ?? toAccountId) : toAccountId,
-      categoryId: categoryId ? (categoryIdMap.get(categoryId) ?? categoryId) : categoryId,
-      subcategoryId: subcategoryId ? (categoryIdMap.get(subcategoryId) ?? subcategoryId) : subcategoryId,
-      // Same remap (and same dropping of an unknown id) as a transaction's tagIds below.
-      tagIds: tagIds?.map((id) => tagIdMap.get(id)).filter((id): id is string => !!id),
-    })
-    templateIdMap.set(oldId, created.id)
-  }
+      accountId: remapped(accountId, accountIdMap)!,
+      toAccountId: remapped(toAccountId, accountIdMap),
+      categoryId: remapped(categoryId, categoryIdMap),
+      subcategoryId: remapped(subcategoryId, categoryIdMap),
+      tagIds: remapTags(tagIds),
+      id: newId(),
+      ownerId,
+      createdAt: now,
+    }
+    templateIdMap.set(oldId, template.id)
+    return template
+  })
 
-  // Receipts only reference an account, so they can go in any time after
-  // accountIdMap is ready — before transactions, since a transaction saved
-  // from a receipt points back at it via receiptId.
+  // Receipts only reference an account — a transaction saved from a receipt
+  // points back at it via receiptId.
   const receiptIdMap = new Map<string, string>()
-  for (const r of receiptsToImport) {
+  const newReceipts: Receipt[] = receiptsToImport.map((r) => {
     const { id: oldId, ownerId: _o, createdAt: _c, updatedAt: _u, accountId, ...rest } = r
-    const created = await receipts.add({
-      ...rest,
-      accountId: accountId ? (accountIdMap.get(accountId) ?? accountId) : accountId,
-    })
-    receiptIdMap.set(oldId, created.id)
-  }
+    const receipt: Receipt = { ...rest, accountId: remapped(accountId, accountIdMap) ?? null, id: newId(), ownerId, createdAt: now, updatedAt: now }
+    receiptIdMap.set(oldId, receipt.id)
+    return receipt
+  })
 
-  for (const tx of transactionsToImport) {
+  const newTransactions: Transaction[] = transactionsToImport.map((tx) => {
     const {
       id: _id,
       ownerId: _o,
@@ -683,45 +845,68 @@ async function applyBackup(payload: BackupPayload, ownerId: string): Promise<voi
       tagIds,
       ...rest
     } = tx
-    await transactions.add({
+    return {
       ...rest,
-      accountId: accountIdMap.get(accountId) ?? accountId,
-      toAccountId: toAccountId ? (accountIdMap.get(toAccountId) ?? toAccountId) : toAccountId,
-      categoryId: categoryId ? (categoryIdMap.get(categoryId) ?? categoryId) : categoryId,
-      subcategoryId: subcategoryId ? (categoryIdMap.get(subcategoryId) ?? subcategoryId) : subcategoryId,
+      accountId: remapped(accountId, accountIdMap)!,
+      toAccountId: remapped(toAccountId, accountIdMap),
+      categoryId: remapped(categoryId, categoryIdMap),
+      subcategoryId: remapped(subcategoryId, categoryIdMap),
       // Dropped rather than left dangling if the source template/receipt
       // didn't come along in this same backup (templateId is otherwise only
       // used to bulk-delete a template's generated transactions, never to
       // render one; a missing receipt just ungroups the transaction).
       templateId: templateId ? templateIdMap.get(templateId) : undefined,
       receiptId: receiptId ? receiptIdMap.get(receiptId) : undefined,
-      // Re-pointed at each tag's matched-or-created id via tagIdMap above; a
-      // ref that somehow isn't in the map (payload.tags missing a row its
-      // own transactions reference) is dropped rather than left dangling,
-      // same as templateId/receiptId. Optional chaining short-circuits the
-      // whole expression to `undefined` when `tagIds` itself is absent.
-      tagIds: tagIds?.map((id) => tagIdMap.get(id)).filter((id): id is string => !!id),
-    })
-  }
-  for (const b of budgetsToImport) {
+      tagIds: remapTags(tagIds),
+      id: newId(),
+      ownerId,
+      participantIds: [ownerId],
+      createdAt: now,
+      updatedAt: now,
+    }
+  })
+
+  const newBudgets: Budget[] = budgetsToImport.map((b) => {
     const { id: _id, ownerId: _o, createdAt, categoryId, month, ...rest } = b
-    await budgets.add({
+    return {
       ...rest,
-      categoryId: categoryIdMap.get(categoryId) ?? categoryId,
+      categoryId: remapped(categoryId, categoryIdMap)!,
       // A file exported before Budget.month existed has none — anchor it to
       // the month it was created in, same fallback the backend applies to
       // pre-existing rows (see the add-budget-month migration).
       month: month ?? monthKeyFromTimestamp(createdAt),
-    })
-  }
+      id: newId(),
+      ownerId,
+      createdAt: now,
+    }
+  })
 
-  // Absent when this payload came from extractPersonalSlice() — see
-  // BackupPayload.settings's own doc comment. A family export has no
-  // per-member settings to restore, so this profile's current
-  // baseCurrency/theme are simply left as they are.
-  if (payload.settings) {
-    await settings.setBaseCurrency(payload.settings.baseCurrency)
-    await settings.setTheme(payload.settings.theme as 'system' | 'light' | 'dark')
+  // Parents before what points at them, the same order the outbox sends them in.
+  await putAndQueue('accounts', ownerId, newAccounts)
+  await putAndQueue('categories', ownerId, newCategories)
+  await putAndQueue('tags', ownerId, newTags)
+  await putAndQueue('recurringTemplates', ownerId, newTemplates)
+  await putAndQueue('receipts', ownerId, newReceipts)
+  await putAndQueue('transactions', ownerId, newTransactions)
+  await putAndQueue('budgets', ownerId, newBudgets)
+}
+
+/**
+ * The file's own base currency and theme, once its data is in — absent when
+ * this payload came from extractPersonalSlice() (see
+ * BackupPayload.settings's own doc comment): a family export has no
+ * per-member settings to restore, so this profile's current ones stay.
+ * Best-effort: the data is what matters, and it's already saved.
+ */
+async function applyBackupSettings(payload: BackupPayload): Promise<void> {
+  const fileSettings = payload.settings
+  if (!fileSettings) return
+  const settings = useSettingsStore()
+  try {
+    if (isCurrency(fileSettings.baseCurrency)) await settings.setBaseCurrency(fileSettings.baseCurrency)
+    if (THEMES.has(fileSettings.theme)) await settings.setTheme(fileSettings.theme as 'system' | 'light' | 'dark')
+  } catch (error) {
+    console.warn('[backup] restoring the file’s settings failed', error)
   }
 }
 
@@ -734,11 +919,34 @@ async function applyBackup(payload: BackupPayload, ownerId: string): Promise<voi
  * already there (e.g. joining the family after tracking finances solo), use
  * mergeData() instead. See applyBackup()'s doc comment for what happens to
  * each entity and to rows this profile doesn't own.
+ *
+ * In this order, so a bad file or a failure can't cost the data being
+ * replaced: the whole file is checked first (see validateBackup); then
+ * what's being replaced is downloaded as a backup of its own, the same
+ * safety net stores/server.ts gives before a server switch; then the delete
+ * and the new rows are written in one transaction, outbox included (see
+ * atomically), so a closed tab or a full disk leaves the old data, never a
+ * mix — and none of the deletes reach the server unless all of it landed.
  */
 export async function importData(payload: BackupPayload): Promise<void> {
   const ownerId = assertImportable(payload)
-  await wipeOwnPersonalData(ownerId)
-  await applyBackup(payload, ownerId)
+  await backupBeforeReplacing(ownerId)
+  await atomically(async () => {
+    await wipeOwnPersonalData(ownerId)
+    await applyBackup(payload, ownerId)
+  })
+  await applyBackupSettings(payload)
+}
+
+/** Downloads this profile's current data before importData() replaces it — skipped when there's nothing of its own yet. */
+async function backupBeforeReplacing(ownerId: string): Promise<void> {
+  const [accountCount, transactionCount] = await Promise.all([
+    db.accounts.where('ownerId').equals(ownerId).count(),
+    db.transactions.filter((tx) => tx.ownerId === ownerId).count(),
+  ])
+  if (!accountCount && !transactionCount) return
+  // Not best-effort: without it, a restore from the wrong file would have no way back.
+  downloadBackup(await exportData())
 }
 
 /**
@@ -753,9 +961,11 @@ export async function importData(payload: BackupPayload): Promise<void> {
  * applyBackup()'s doc comment. Note this only merges the new rows in; it
  * doesn't try to detect/merge duplicate ACCOUNTS the way categories are
  * reconciled (e.g. a "Готівка" from each side won't be combined) — that's
- * left for the user to tidy up by hand afterwards.
+ * left for the user to tidy up by hand afterwards. Checked whole and
+ * written in one transaction, like importData().
  */
 export async function mergeData(payload: BackupPayload): Promise<void> {
   const ownerId = assertImportable(payload)
-  await applyBackup(payload, ownerId)
+  await atomically(() => applyBackup(payload, ownerId))
+  await applyBackupSettings(payload)
 }

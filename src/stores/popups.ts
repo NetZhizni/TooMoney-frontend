@@ -135,7 +135,56 @@ export const usePopupsStore = defineStore('popups', () => {
     onConfirm: (() => void | Promise<void>) | null
     secondaryLabel?: string
     onSecondary: (() => void) | null
-  }>({ open: false, title: '', message: '', confirmLabel: undefined, danger: false, onConfirm: null, secondaryLabel: undefined, onSecondary: null })
+    // While onConfirm runs (see runConfirm): the buttons are disabled and the
+    // dialog can't be dismissed, so a second tap can't start it again.
+    busy: boolean
+    // What onConfirm threw, shown in the dialog.
+    error: string
+  }>({
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: undefined,
+    danger: false,
+    onConfirm: null,
+    secondaryLabel: undefined,
+    onSecondary: null,
+    busy: false,
+    error: '',
+  })
+
+  // Bumped by every dialog opened, so a run that outlasts its own dialog
+  // (one that closes it first, then works) leaves the next one alone.
+  let confirmSession = 0
+
+  function startConfirmSession() {
+    confirmSession++
+    confirm.busy = false
+    confirm.error = ''
+  }
+
+  /**
+   * The confirm button: runs onConfirm once — a second tap (or the same
+   * action fired twice by a slow phone) while it's still running is ignored,
+   * since running an import or a merge twice duplicates everything it adds.
+   * What it throws is shown in the dialog rather than lost as an unhandled
+   * rejection.
+   */
+  async function runConfirm(): Promise<void> {
+    const action = confirm.onConfirm
+    if (confirm.busy || !action) return
+    const session = confirmSession
+    confirm.busy = true
+    confirm.error = ''
+    try {
+      await action()
+    } catch (error) {
+      console.error('[confirm] action failed', error)
+      if (session === confirmSession) confirm.error = (error as Error)?.message || String(error)
+    } finally {
+      if (session === confirmSession) confirm.busy = false
+    }
+  }
 
   /** Opens the shared confirm dialog; `onConfirm` runs on accept and is responsible for closing it (via closeConfirm) once done. */
   function confirmDialog(opts: {
@@ -152,6 +201,7 @@ export const usePopupsStore = defineStore('popups', () => {
     confirm.onConfirm = opts.onConfirm
     confirm.secondaryLabel = undefined
     confirm.onSecondary = null
+    startConfirmSession()
     confirm.open = true
   }
 
@@ -176,10 +226,16 @@ export const usePopupsStore = defineStore('popups', () => {
     confirm.onConfirm = primary ? closeThen(primary.run) : null
     confirm.secondaryLabel = secondary?.label
     confirm.onSecondary = secondary ? closeThen(secondary.run) : null
+    startConfirmSession()
     confirm.open = true
   }
   function closeConfirm() {
     confirm.open = false
+  }
+  /** Cancel, Esc, the backdrop — not while onConfirm is still running (see runConfirm). */
+  function dismissConfirm() {
+    if (confirm.busy) return
+    closeConfirm()
   }
 
   return {
@@ -193,5 +249,7 @@ export const usePopupsStore = defineStore('popups', () => {
     confirmDialog,
     choiceDialog,
     closeConfirm,
+    dismissConfirm,
+    runConfirm,
   }
 })

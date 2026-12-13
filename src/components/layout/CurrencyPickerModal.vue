@@ -49,7 +49,7 @@ function choose(code: string) {
 <template>
   <Modal :open="open" :title="title ?? t('currencyPicker.title')" :top="top" @close="emit('close')">
     <div class="currency-picker">
-      <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" class="input search" />
+      <input v-model="query" type="text" :placeholder="t('currencyPicker.search')" :aria-label="t('currencyPicker.search')" class="input search" />
 
       <div class="currency-list">
         <template v-if="favoriteList.length">

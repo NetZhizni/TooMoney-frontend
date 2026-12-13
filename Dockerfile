@@ -31,6 +31,8 @@ FROM nginx:stable-alpine AS runtime
 ENV API_UPSTREAM=backend:3100
 
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+# Security headers, included by the server block and its locations.
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80

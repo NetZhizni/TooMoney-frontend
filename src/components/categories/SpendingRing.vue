@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useChartColors } from '../../composables/useChartColors'
 import { useECharts } from '../../composables/useECharts'
-import { formatMoney } from '../../utils/format'
+import { formatMoney, formatMoneyApprox } from '../../utils/format'
 import { t } from '../../i18n'
 import type { EChartsOption } from 'echarts'
 
@@ -20,8 +20,10 @@ const props = withDefaults(
     incomeTotal: number
     currency: string
     kind?: 'expense' | 'income'
+    // Some amount in the totals had no rate for its currency (see useBaseCurrency): shown with "≈".
+    approximate?: boolean
   }>(),
-  { kind: 'expense' },
+  { kind: 'expense', approximate: false },
 )
 
 const { colors } = useChartColors()
@@ -83,13 +85,13 @@ useECharts(chartEl, option)
         class="ring-amount-primary"
         :class="[kind === 'income' ? 'ring-income' : 'ring-expense', { dim: !hasData }]"
       >
-        {{ formatMoney(primaryTotal, currency) }}
+        {{ formatMoneyApprox(primaryTotal, currency, approximate) }}
       </span>
       <span
         class="ring-amount-secondary"
         :class="[kind === 'income' ? 'ring-expense' : 'ring-income', { dim: !hasData }]"
       >
-        {{ formatMoney(secondaryTotal, currency) }}
+        {{ formatMoneyApprox(secondaryTotal, currency, approximate) }}
       </span>
     </div>
   </div>

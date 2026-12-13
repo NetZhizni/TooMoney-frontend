@@ -6,7 +6,7 @@
  * didn't take. clock.ts keeps change stamps on the server's clock, and
  * lock.ts keeps two tabs from running the same job at once.
  */
-export { putAndQueue, deleteAndQueue, pushOutbox } from './outbox'
+export { putAndQueue, deleteAndQueue, pushOutbox, atomically } from './outbox'
 export { toLocalTime } from './clock'
 export { withTabLock } from './lock'
 export { pullEntity, pullUserDirectory } from './pull'

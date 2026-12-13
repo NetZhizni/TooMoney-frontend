@@ -49,7 +49,7 @@ async function submit() {
 <template>
   <Modal :open="open" :title="isEdit ? t('tags.form.editTitle') : t('tags.form.newTitle')" @close="emit('close')">
     <FieldRow icon="mdiTagOutline" :label="t('tags.form.nameLabel')">
-      <input v-model="form.name" type="text" class="field-row-value" :placeholder="t('tags.form.namePlaceholder')" />
+      <input v-model="form.name" type="text" class="field-row-value" :placeholder="t('tags.form.namePlaceholder')" :aria-label="t('tags.form.nameLabel')" />
     </FieldRow>
     <span v-if="error" class="field-error">{{ error }}</span>
 

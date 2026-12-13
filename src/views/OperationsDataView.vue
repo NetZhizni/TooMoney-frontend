@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, nextTick, ref, watchEffect } from 'vue'
+  import { computed, nextTick, ref, watch, watchEffect } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useTransactionsStore } from '../stores/transactions'
   import { useAccountsStore } from '../stores/accounts'
@@ -25,7 +25,7 @@
   import ReceiptGroupCard from '../components/transactions/ReceiptGroupCard.vue'
   import RecurringDueBanner from '../components/recurring/RecurringDueBanner.vue'
   import { useReceiptsStore } from '../stores/receipts'
-  import { formatMoney, dayHeader, type CurrencyDisplayStyle } from '../utils/format'
+  import { formatMoney, formatMoneyApprox, dateFromKey, endOfDay, dayHeader, type CurrencyDisplayStyle } from '../utils/format'
   import { resolveCategoryCurrency } from '../utils/currencies'
   import { nativeSignedAmount, signedAmountInCurrency, toAmountCurrency } from '../utils/transactionAmounts'
   import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../utils/transferAnalytics'
@@ -136,11 +136,11 @@
   }
 
   const effectiveStart = computed(() =>
-    hasCustomDateRange.value ? new Date(filters.value.dateFrom).setHours(0, 0, 0, 0) : period.start,
+    hasCustomDateRange.value ? dateFromKey(filters.value.dateFrom).getTime() : period.start,
   )
   const effectiveEnd = computed(() =>
     hasCustomDateRange.value
-      ? new Date(filters.value.dateTo).setHours(23, 59, 59, 999)
+      ? endOfDay(dateFromKey(filters.value.dateTo).getTime())
       : period.end,
   )
 
@@ -270,6 +270,19 @@
       .sort((a, b) => b.date.getTime() - a.date.getTime())
   })
 
+  // Days rendered at a time. "All time" over years of history means
+  // thousands of rows (icons, tags, receipt groups), enough to make a phone
+  // stall on every change; the rest come a page at a time from "Показати ще".
+  // Back to the first page whenever the period or a filter changes, not when
+  // an operation is edited, so editing deep in the list doesn't collapse it.
+  const DAYS_PER_PAGE = 60
+  const shownDays = ref(DAYS_PER_PAGE)
+  watch([effectiveStart, effectiveEnd, filterCategoryId, filterAccountId, filterTagId, () => JSON.stringify(filters.value)], () => {
+    shownDays.value = DAYS_PER_PAGE
+  })
+  const visibleGroups = computed(() => groups.value.slice(0, shownDays.value))
+  const hiddenDays = computed(() => groups.value.length - visibleGroups.value.length)
+
   function formatNet(net: number): string {
     // `net` is already base-currency (see signedNet) — day-total at the
     // CURRENT base-currency rate, per spec (no historical snapshot involved).
@@ -278,6 +291,8 @@
 
   const initialBalance = ref<number | null>(null)
   const finalBalance = ref<number | null>(null)
+  // Some account counted without a rate for its currency (see totalBalanceInBase).
+  const balancesApproximate = ref(false)
   const balanceGuard = useLatestRun()
   watchEffect(async () => {
     const run = balanceGuard.start()
@@ -286,8 +301,9 @@
       accounts.totalBalanceInBase(baseCurrency.code, effectiveEnd.value),
     ])
     if (!balanceGuard.isCurrent(run)) return // a newer recompute started meanwhile — discard
-    initialBalance.value = initial
-    finalBalance.value = final
+    initialBalance.value = initial.total
+    finalBalance.value = final.total
+    balancesApproximate.value = initial.approximate || final.approximate
   })
 
   function rowMeta(tx: Transaction) {
@@ -723,8 +739,8 @@
   <div class="balance-bar">
     <div class="cell">
       <span class="label">{{ t('transactions.ops.initialBalance') }}</span>
-      <span class="value income">{{
-        initialBalance === null ? '…' : formatMoney(initialBalance, baseCurrency.code)
+      <span class="value income" :title="balancesApproximate ? t('common.approximateTotalHint') : undefined">{{
+        initialBalance === null ? '…' : formatMoneyApprox(initialBalance, baseCurrency.code, balancesApproximate)
       }}</span>
     </div>
     <div class="cell">
@@ -732,8 +748,9 @@
       <span
         class="value"
         :class="{ negative: (finalBalance ?? 0) < 0 }"
+        :title="balancesApproximate ? t('common.approximateTotalHint') : undefined"
       >
-        {{ finalBalance === null ? '…' : formatMoney(finalBalance, baseCurrency.code) }}
+        {{ finalBalance === null ? '…' : formatMoneyApprox(finalBalance, baseCurrency.code, balancesApproximate) }}
       </span>
     </div>
   </div>
@@ -756,7 +773,7 @@
   </div>
 
   <div
-    v-for="group in groups"
+    v-for="group in visibleGroups"
     :key="group.date.toDateString()"
     class="day-group"
   >
@@ -911,6 +928,15 @@
       </template>
     </TransitionGroup>
   </div>
+
+  <button
+    v-if="hiddenDays > 0"
+    type="button"
+    class="btn btn-secondary btn-block show-more"
+    @click="shownDays += DAYS_PER_PAGE"
+  >
+    {{ t('transactions.ops.showMoreDays', { total: hiddenDays }) }}
+  </button>
 
   <!-- Reserves scroll room below the last row so the fixed-position
        .fab-row / .merge-bar never covers the last list items once
@@ -1172,6 +1198,10 @@
   /* Row content (.row-icon-wrap, .row-title, .row-amount, badges, tag chips…)
      is styled globally in styles/_content.scss — shared with SearchModal,
      ReceiptGroupCard and RecurringView. */
+
+  .show-more {
+    margin-top: 16px;
+  }
 
   /* Reserves scroll room below the last row for the .fab-clearance div
    rendered right after the list — see the template comment there. Desktop

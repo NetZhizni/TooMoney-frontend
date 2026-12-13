@@ -81,6 +81,7 @@
   --fs-title-lg: 22px; // onboarding/auth headings, hero balance
   --fs-display-sm: 26px; // secondary hero amount
   --fs-display: 34px; // hero amount (keypad, steppers)
+  --fs-input-touch: 16px; // every text field on a touch screen (_forms.scss): below it, iOS zooms in on focus
 
   // ---------- Motion ----------
   --press-scale: 0.97; // :active shrink for every tappable control

@@ -1,21 +1,57 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useServerStore } from '../stores/server'
+import { LeftoverOutboxError, useServerStore } from '../stores/server'
+import { usePopupsStore } from '../stores/popups'
+import { getPersistedServerUrl } from '../config/serverConfig'
+import { pendingRecordsLabel } from '../composables/useChangeServer'
 import MdiIcon from '../components/common/MdiIcon.vue'
 import { t, type MessageKey } from '../i18n'
 
 const emit = defineEmits<{ back: [] }>()
 
 const server = useServerStore()
-const url = ref('')
+const popups = usePopupsStore()
+// The server this device used before, if it ended up here from it (see
+// stores/server.ts's init()): connecting to it again keeps its data.
+const url = ref(getPersistedServerUrl() ?? '')
+
+/**
+ * Changes this device queued for its previous server that the step just
+ * taken would erase (see LeftoverOutboxError): says how many and where they
+ * were going, and goes ahead only if the user accepts losing them.
+ */
+function confirmDiscard(cause: LeftoverOutboxError, proceed: () => Promise<void>) {
+  const params = { count: cause.count, label: pendingRecordsLabel(cause.count), url: cause.previousUrl ?? '' }
+  popups.confirmDialog({
+    title: t('server.pendingOutboxTitle'),
+    message: cause.previousUrl ? t('server.leftoverOutbox', params) : t('server.leftoverOutboxNoUrl', params),
+    confirmLabel: t('server.pendingOutboxButton'),
+    danger: true,
+    onConfirm: async () => {
+      await proceed()
+      popups.closeConfirm()
+    },
+  })
+}
 
 async function handleConnect() {
   if (!url.value.trim() || server.connecting) return
+  const target = url.value
   try {
-    await server.connect(url.value)
+    await server.connect(target)
     // connect() reloads the page on success — nothing left to do here.
-  } catch {
-    // server.connectError already holds a message key for the template.
+  } catch (cause) {
+    // Anything else: server.connectError already holds a message key for the template.
+    if (cause instanceof LeftoverOutboxError) confirmDiscard(cause, () => server.connect(target, { force: true }))
+  }
+}
+
+async function handleGoLocal() {
+  try {
+    await server.goLocalFirstTime()
+  } catch (cause) {
+    if (cause instanceof LeftoverOutboxError) confirmDiscard(cause, () => server.goLocalFirstTime({ force: true }))
+    else console.error('[server] switching to local mode failed', cause)
   }
 }
 </script>
@@ -49,12 +85,12 @@ async function handleConnect() {
         <button type="submit" class="btn btn-primary btn-block" :disabled="server.connecting || !url.trim()">
           {{ server.connecting ? t('server.setup.connecting') : t('server.setup.connectButton') }}
         </button>
-        <p v-if="server.connectError" class="field-error">{{ t(server.connectError as MessageKey) }}</p>
+        <p v-if="server.connectError" class="field-error" role="alert">{{ t(server.connectError as MessageKey) }}</p>
       </form>
 
       <div class="auth-divider"><span>{{ t('server.setup.orDivider') }}</span></div>
 
-      <button type="button" class="btn btn-secondary btn-block" :disabled="server.connecting" @click="server.goLocalFirstTime()">
+      <button type="button" class="btn btn-secondary btn-block" :disabled="server.connecting" @click="handleGoLocal">
         {{ t('server.setup.localButton') }}
       </button>
       <p class="hint">{{ t('server.setup.localHint') }}</p>

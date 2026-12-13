@@ -1,5 +1,6 @@
 import type { Account, Transaction } from '../types/models'
 import { endOfDay } from './format'
+import { roundMoney } from './money'
 
 export interface BalancePoint {
   date: number
@@ -50,7 +51,8 @@ export function buildBalanceHistory(
       running += accountDelta(account.id, sorted[i])
       i++
     }
-    result.push({ date, balance: running })
+    // On the account's minor unit, without float tails (see roundMoney).
+    result.push({ date, balance: roundMoney(running, account.currency) })
   }
   return result
 }

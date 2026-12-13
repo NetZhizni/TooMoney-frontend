@@ -2,9 +2,11 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 import { db } from '../db/schema'
 import { useSyncedCollection } from '../db/useSyncedCollection'
+import { atomically } from '../db/sync'
 import { newId } from '../utils/id'
-import { convertLatest, ratesRevision } from '../db/exchangeRates'
+import { convertLatestOrNull, ratesRevision } from '../db/exchangeRates'
 import { accountDelta } from '../utils/balanceHistory'
+import { roundMoney } from '../utils/money'
 import { useAuthStore } from './auth'
 import { useViewAsStore } from './viewAs'
 import { useSettingsStore } from './settings'
@@ -23,7 +25,10 @@ export function computeAccountBalance(account: Account, transactions: Transactio
     if (asOf != null && t.date > asOf) continue
     balance += accountDelta(account.id, t)
   }
-  return balance
+  // Back on the account's minor unit: summing in floating point leaves tails
+  // (0,30 − 0,10 − 0,20 is −2.8e-17), which would read "-0 ₴" and count as
+  // below zero.
+  return roundMoney(balance, account.currency)
 }
 
 export const useAccountsStore = defineStore('accounts', () => {
@@ -121,25 +126,34 @@ export const useAccountsStore = defineStore('accounts', () => {
 
     const myUid = authStore.uid
     const transactions = useTransactionsStore()
-    for (const tx of transactions.all.filter(
-      (row) => row.ownerId === myUid && (row.accountId === sourceId || row.toAccountId === sourceId),
-    )) {
-      if (tx.accountId === sourceId) await transactions.update(tx.id, { accountId: targetId })
-      if (tx.toAccountId === sourceId) await transactions.update(tx.id, { toAccountId: targetId })
-    }
     const templates = useTemplatesStore()
-    for (const rec of templates.all.filter((row) => row.accountId === sourceId || row.toAccountId === sourceId)) {
-      if (rec.accountId === sourceId) await templates.update(rec.id, { accountId: targetId })
-      if (rec.toAccountId === sourceId) await templates.update(rec.id, { toAccountId: targetId })
-    }
+    // All of it or none: a merge cut short (a closed tab, storage running
+    // out) and then run again would otherwise add source's initialBalance to
+    // target a second time.
+    await atomically(async () => {
+      for (const tx of transactions.all.filter(
+        (row) => row.ownerId === myUid && (row.accountId === sourceId || row.toAccountId === sourceId),
+      )) {
+        await transactions.update(tx.id, {
+          ...(tx.accountId === sourceId ? { accountId: targetId } : {}),
+          ...(tx.toAccountId === sourceId ? { toAccountId: targetId } : {}),
+        })
+      }
+      for (const rec of templates.all.filter((row) => row.accountId === sourceId || row.toAccountId === sourceId)) {
+        await templates.update(rec.id, {
+          ...(rec.accountId === sourceId ? { accountId: targetId } : {}),
+          ...(rec.toAccountId === sourceId ? { toAccountId: targetId } : {}),
+        })
+      }
 
-    await update(targetId, { initialBalance: target.initialBalance + source.initialBalance })
+      await update(targetId, { initialBalance: roundMoney(target.initialBalance + source.initialBalance, target.currency) })
 
-    if (await hasTransactions(sourceId)) {
-      await setArchived(sourceId, true)
-    } else {
-      await remove(sourceId)
-    }
+      if (await hasTransactions(sourceId)) {
+        await setArchived(sourceId, true)
+      } else {
+        await remove(sourceId)
+      }
+    })
   }
 
   function balanceOf(account: Account): number {
@@ -158,19 +172,26 @@ export const useAccountsStore = defineStore('accounts', () => {
    * which transactions count, not which rate is used. Pivots correctly
    * through UAH regardless of what `targetCurrency` is.
    */
-  async function totalBalanceInBase(targetCurrency: string, asOf?: number): Promise<number> {
+  async function totalBalanceInBase(targetCurrency: string, asOf?: number): Promise<{ total: number; approximate: boolean }> {
     // Read before the first await, so a watchEffect calling this (TopHeader.vue,
     // OperationsDataView.vue) recomputes once today's rates replace the stored
-    // day convertLatest answers with at first.
+    // day convertLatestOrNull answers with at first.
     void ratesRevision.value
     const transactions = useTransactionsStore()
     let total = 0
+    // An account with no rate to the target on the device (offline on a new
+    // device, a currency the API doesn't quote) still counts, at face value —
+    // leaving it out would understate the total just as much — but the total
+    // is then marked approximate rather than shown as exact.
+    let approximate = false
     for (const account of collection.all.value) {
       if (!account.includeInTotal) continue
       const native = computeAccountBalance(account, transactions.forAccount(account.id), asOf)
-      total += await convertLatest(native, account.currency, targetCurrency)
+      const converted = await convertLatestOrNull(native, account.currency, targetCurrency)
+      if (converted == null && native !== 0) approximate = true
+      total += converted ?? native
     }
-    return total
+    return { total: roundMoney(total, targetCurrency), approximate }
   }
 
   return {

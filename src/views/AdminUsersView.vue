@@ -54,6 +54,7 @@
             class="input"
             type="email"
             :placeholder="t('admin.emailPlaceholder')"
+            :aria-label="t('admin.emailPlaceholder')"
             @keyup.enter="handleAdd"
           />
           <button

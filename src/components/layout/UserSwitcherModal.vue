@@ -10,10 +10,10 @@ import { useProfilesStore } from '../../stores/profiles'
 import { useViewAsStore } from '../../stores/viewAs'
 import { useSettingsStore } from '../../stores/settings'
 import { computeAccountBalance } from '../../stores/accounts'
-import { convertLatest, ratesRevision } from '../../db/exchangeRates'
+import { convertLatestOrNull, ratesRevision } from '../../db/exchangeRates'
 import { useLatestRun } from '../../composables/useLatestRun'
 import { useCountUp } from '../../composables/useCountUp'
-import { formatMoney } from '../../utils/format'
+import { formatMoneyApprox } from '../../utils/format'
 import { t } from '../../i18n'
 import type { Account, Profile, Transaction } from '../../types/models'
 
@@ -99,6 +99,8 @@ watch(
 
 const totalsByUid = ref(new Map<string, number>())
 const grandTotal = ref(0)
+// Owners with an account counted without a rate for its currency (see stores/accounts.ts's totalBalanceInBase).
+const approximateUids = ref(new Set<string>())
 const computing = ref(false)
 
 // A run only commits its result if it's still the latest one when its awaits
@@ -125,6 +127,7 @@ watch(
     }
 
     const results = new Map<string, number>()
+    const approximate = new Set<string>()
     let grand = 0
     for (const [uid, accts] of byOwner) {
       let sum = 0
@@ -133,7 +136,9 @@ watch(
           (t) => t.accountId === account.id || t.toAccountId === account.id,
         )
         const native = computeAccountBalance(account, related)
-        sum += await convertLatest(native, account.currency, target)
+        const converted = await convertLatestOrNull(native, account.currency, target)
+        if (converted == null && native !== 0) approximate.add(uid)
+        sum += converted ?? native
       }
       results.set(uid, sum)
       grand += sum
@@ -141,6 +146,7 @@ watch(
 
     if (!computeGuard.isCurrent(run)) return // a newer run started while this one was awaiting rates — discard
     totalsByUid.value = results
+    approximateUids.value = approximate
     grandTotal.value = grand
     computing.value = false
   },
@@ -174,7 +180,7 @@ function sharePct(uid: string): number {
             <span class="row-top">
               <span class="name">{{ t('layout.userSwitcher.all') }}</span>
               <span class="amount" :class="{ negative: grandTotal < 0, computing }">
-                {{ !loaded ? '…' : formatMoney(animatedGrandTotal ?? 0, settings.baseCurrency) }}
+                {{ !loaded ? '…' : formatMoneyApprox(animatedGrandTotal ?? 0, settings.baseCurrency, approximateUids.size > 0) }}
               </span>
             </span>
           </span>
@@ -195,7 +201,7 @@ function sharePct(uid: string): number {
               <span class="name">{{ authStore.profile.displayName }}</span>
               <span class="you-tag">{{ t('layout.userSwitcher.you') }}</span>
               <span class="amount" :class="{ negative: totalFor(authStore.profile.uid) < 0, computing }">
-                {{ !loaded ? '…' : formatMoney(totalFor(authStore.profile.uid), settings.baseCurrency) }}
+                {{ !loaded ? '…' : formatMoneyApprox(totalFor(authStore.profile.uid), settings.baseCurrency, approximateUids.has(authStore.profile.uid)) }}
               </span>
             </span>
             <span class="row-track">
@@ -216,7 +222,7 @@ function sharePct(uid: string): number {
             <span class="row-top">
               <span class="name">{{ p.displayName }}</span>
               <span class="amount" :class="{ negative: totalFor(p.uid) < 0, computing }">
-                {{ !loaded ? '…' : formatMoney(totalFor(p.uid), settings.baseCurrency) }}
+                {{ !loaded ? '…' : formatMoneyApprox(totalFor(p.uid), settings.baseCurrency, approximateUids.has(p.uid)) }}
               </span>
             </span>
             <span class="row-track">

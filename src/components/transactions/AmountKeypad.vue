@@ -2,6 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import MdiIcon from '../common/MdiIcon.vue'
 import { currencyDisplayText, type CurrencyDisplayStyle } from '../../utils/format'
+import { isValidAmount, roundMoney, storedFractionDigits } from '../../utils/money'
+import { amountToTyped, canTypeDecimal, fitTyped, parseTyped, typeDecimal, typeDigit } from '../../utils/amountInput'
 import { t } from '../../i18n'
 
 // A calculator-style amount entry: digits are typed onto a running operand,
@@ -28,7 +30,9 @@ export interface DualAmountConfig {
   // falls back to the current Settings choice).
   currencyDisplay?: CurrencyDisplayStyle | null
   value?: number
-  rate?: number
+  // Null (or left out) when there's no rate for the pair: the tile is then
+  // never filled in at 1:1 — it's left for the user to type.
+  rate?: number | null
 }
 
 const props = defineProps<{
@@ -52,21 +56,12 @@ const emit = defineEmits<{
 
 type Op = '+' | '−' | '×' | '÷'
 
-function numberToCommaString(n: number): string {
-  const rounded = Math.round(n * 100) / 100
-  return String(rounded).replace('.', ',')
-}
-
-function parseNum(text: string): number {
-  if (text === '' || text === ',') return 0
-  return parseFloat(text.replace(',', '.')) || 0
-}
-
 function applyOp(a: number, op: Op, b: number): number {
-  if (op === '+') return a + b
-  if (op === '−') return a - b
-  if (op === '×') return a * b
-  return b === 0 ? a : a / b // ÷0 left as-is rather than emitting Infinity/NaN into the form
+  const result = op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : a / b
+  // ÷0, or a result past what an amount can be (999 999 999 999 × 999 999 999 999
+  // would print as "1e+24" and be saved as such): the operation is ignored
+  // rather than putting Infinity, NaN or an amount the server can't store into the form.
+  return isValidAmount(result) ? result : a
 }
 
 function groupInt(intPart: string): string {
@@ -85,11 +80,13 @@ function formatForDisplay(text: string): string {
  * "dual" tile when one is configured. Wrapped in `reactive()` so its
  * computed properties (`displayText`, `resolvedValue`, ...) auto-unwrap for
  * callers, both in script (`primary.resolvedValue`) and in the template.
+ * `fractionDigits` is how many digits after the comma its currency's amounts
+ * are stored with: no more can be typed, and figures are shown rounded to it.
  */
-function makeRegister(initial?: number) {
+function makeRegister(initial: number | undefined, fractionDigits: () => number) {
   const accumulator = ref<number | null>(null)
   const pendingOp = ref<Op | null>(null)
-  const currentText = ref(initial != null ? numberToCommaString(initial) : '')
+  const currentText = ref(initial != null ? amountToTyped(initial, fractionDigits()) : '')
   // Set while the number shown wasn't typed on this tile: handed in on open
   // (an operation being edited, a budget's limit) or derived from the other
   // tile (see setValue). The first digit or comma then starts a new number
@@ -108,13 +105,13 @@ function makeRegister(initial?: number) {
     if (accumulator.value == null) {
       return currentText.value !== '' ? formatForDisplay(currentText.value) : '0'
     }
-    const accStr = formatForDisplay(numberToCommaString(accumulator.value))
+    const accStr = formatForDisplay(amountToTyped(accumulator.value, fractionDigits()))
     const curStr = currentText.value !== '' ? ` ${formatForDisplay(currentText.value)}` : ''
     return `${accStr} ${pendingOp.value ?? ''}${curStr}`
   })
 
   const resolvedValue = computed(() => {
-    const curNum = currentText.value !== '' ? parseNum(currentText.value) : null
+    const curNum = currentText.value !== '' ? parseTyped(currentText.value) : null
     if (accumulator.value == null) return curNum ?? 0
     if (pendingOp.value == null || curNum == null) return accumulator.value
     return applyOp(accumulator.value, pendingOp.value, curNum)
@@ -127,21 +124,25 @@ function makeRegister(initial?: number) {
   // collapsed back into a plain number.
   const showEquals = computed(() => accumulator.value != null)
 
+  // Whether the comma key does anything: on a number handed in it starts a new one ("0,").
+  const decimalAllowed = computed(() =>
+    canTypeDecimal(replaceOnType.value ? '' : currentText.value, fractionDigits()),
+  )
+
   function pressDigit(d: string) {
     startTyping()
-    if (currentText.value.length >= 12) return
-    currentText.value = currentText.value === '0' ? d : currentText.value + d
+    currentText.value = typeDigit(currentText.value, d, fractionDigits())
   }
 
   function pressDecimal() {
+    if (!decimalAllowed.value) return
     startTyping()
-    if (currentText.value.includes(',')) return
-    currentText.value = currentText.value === '' ? '0,' : currentText.value + ','
+    currentText.value = typeDecimal(currentText.value, fractionDigits())
   }
 
   function pressOperator(op: Op) {
     replaceOnType.value = false
-    const curNum = currentText.value !== '' ? parseNum(currentText.value) : null
+    const curNum = currentText.value !== '' ? parseTyped(currentText.value) : null
     if (accumulator.value == null) {
       accumulator.value = curNum ?? 0
     } else if (curNum != null && pendingOp.value != null) {
@@ -155,7 +156,7 @@ function makeRegister(initial?: number) {
     const result = resolvedValue.value
     accumulator.value = null
     pendingOp.value = null
-    currentText.value = numberToCommaString(result)
+    currentText.value = amountToTyped(result, fractionDigits())
   }
 
   function backspace() {
@@ -175,8 +176,21 @@ function makeRegister(initial?: number) {
   function setValue(n: number) {
     accumulator.value = null
     pendingOp.value = null
-    currentText.value = numberToCommaString(n)
+    currentText.value = amountToTyped(n, fractionDigits())
     replaceOnType.value = true
+  }
+
+  // Another currency picked mid-entry: the typed number keeps no more digits than it stores.
+  function fit() {
+    currentText.value = fitTyped(currentText.value, fractionDigits())
+  }
+
+  // Back to empty — a derived figure that no longer holds (its rate is gone).
+  function clear() {
+    accumulator.value = null
+    pendingOp.value = null
+    currentText.value = ''
+    replaceOnType.value = false
   }
 
   return reactive({
@@ -186,20 +200,25 @@ function makeRegister(initial?: number) {
     resolvedValue,
     hasAnyInput,
     showEquals,
+    decimalAllowed,
     pressDigit,
     pressDecimal,
     pressOperator,
     pressEquals,
     backspace,
     setValue,
+    fit,
+    clear,
   })
 }
 
-const primary = makeRegister(props.initialValue)
+const primaryDigits = computed(() => storedFractionDigits(props.currency))
+const secondaryDigits = computed(() => storedFractionDigits(props.dual?.currency ?? props.currency))
+const primary = makeRegister(props.initialValue, () => primaryDigits.value)
 // Always created (even without `dual`) so a mid-session switch into dual
 // mode — e.g. picking a currency-fixed category after already typing an
 // amount — has a register ready to populate, instead of needing a remount.
-const secondary = makeRegister(props.dual?.value)
+const secondary = makeRegister(props.dual?.value, () => secondaryDigits.value)
 const activeSide = ref<'primary' | 'secondary'>('primary')
 const secondaryTouched = ref(false)
 
@@ -221,11 +240,24 @@ watch(
 )
 
 function emitPrimary() {
-  emit('update:modelValue', primary.hasAnyInput ? Math.round(primary.resolvedValue * 100) / 100 : undefined)
+  emit('update:modelValue', primary.hasAnyInput ? roundMoney(primary.resolvedValue, primaryDigits.value) : undefined)
 }
 function emitSecondary() {
-  emit('update:dualValue', secondary.hasAnyInput ? Math.round(secondary.resolvedValue * 100) / 100 : undefined)
+  emit('update:dualValue', secondary.hasAnyInput ? roundMoney(secondary.resolvedValue, secondaryDigits.value) : undefined)
 }
+
+// Another currency picked while an amount is entered (an account in yen
+// instead of hryvnias): the amount goes onto the new currency's minor unit,
+// both on screen and in what the form holds.
+watch(primaryDigits, () => {
+  primary.fit()
+  if (primary.hasAnyInput) emitPrimary()
+})
+// An untouched secondary tile is refilled, and emitted, by the watcher below.
+watch(secondaryDigits, () => {
+  secondary.fit()
+  if (props.dual && secondaryTouched.value && secondary.hasAnyInput) emitSecondary()
+})
 
 // A secondary amount handed in already filled (`dual.value` — an operation
 // reopened for editing, a duplicate, a recurring template's figures) is a
@@ -243,20 +275,27 @@ const recordedSecondary =
 // `dual.rate` — re-runs whenever the primary amount changes (every keypress)
 // or the rate itself changes (parent re-resolves it on date/currency
 // changes). Once the user has typed into the secondary tile directly, it
-// stops following and only the primary tile's own edits still emit.
+// stops following and only the primary tile's own edits still emit. With no
+// rate for the pair (still loading, or none on the device) there's nothing
+// to follow with: the tile empties rather than show the primary amount 1:1
+// as if it were the converted one, and the user types it in. Immediate, so a
+// tile that mounts with its rate already known is filled in from the start.
 watch(
   () => (props.dual ? ([primary.resolvedValue, props.dual.rate, props.dual.currency] as const) : null),
   (next) => {
     if (!next || secondaryTouched.value) return
     const [primaryValue, rate, currency] = next
     const recorded = recordedSecondary
-    const value =
-      recorded && primaryValue === recorded.primary && currency === recorded.currency
-        ? recorded.value
-        : Math.round(primaryValue * (rate ?? 1) * 100) / 100
-    secondary.setValue(value)
+    if (recorded && primaryValue === recorded.primary && currency === recorded.currency) {
+      secondary.setValue(recorded.value)
+    } else if (rate != null && isValidAmount(primaryValue * rate)) {
+      secondary.setValue(roundMoney(primaryValue * rate, secondaryDigits.value))
+    } else {
+      secondary.clear()
+    }
     emitSecondary()
   },
+  { immediate: true },
 )
 
 function afterEdit() {
@@ -356,7 +395,8 @@ const dualCurrencySym = computed(() =>
         class="key submit"
         :class="{ disabled: submitDisabled && !showEquals }"
         :aria-label="showEquals ? t('transactions.keypad.equals') : t('common.save')"
-        @click="showEquals ? pressEquals() : $emit('submit')"
+        :aria-disabled="submitDisabled && !showEquals"
+        @click="showEquals ? pressEquals() : !submitDisabled && $emit('submit')"
       >
         <MdiIcon :name="showEquals ? 'mdiEqual' : 'mdiCheck'" :size="24" color="var(--on-accent)" />
       </button>
@@ -367,7 +407,7 @@ const dualCurrencySym = computed(() =>
       <button type="button" class="key op" :class="{ active: active.pendingOp === '+' }" @click="pressOperator('+')">+</button>
       <div/>
       <button type="button" class="key" @click="pressDigit('0')">0</button>
-      <button type="button" class="key" :disabled="active.currentText.includes(',')" @click="pressDecimal">,</button>
+      <button type="button" class="key" :disabled="!active.decimalAllowed" @click="pressDecimal">,</button>
     </div>
   </div>
 </template>

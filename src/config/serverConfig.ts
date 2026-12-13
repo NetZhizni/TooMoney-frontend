@@ -28,29 +28,54 @@ const LOCAL_MODE_KEY = 'toomoney:localMode'
 const REMOTE_CONFIG_CACHE_KEY = 'toomoney:remoteConfig'
 
 export class RemoteConfigError extends Error {
-  code: 'network' | 'invalid'
-  constructor(code: 'network' | 'invalid', message: string) {
+  code: 'network' | 'invalid' | 'insecure'
+  constructor(code: 'network' | 'invalid' | 'insecure', message: string) {
     super(message)
     this.code = code
   }
 }
 
 /**
+ * Hosts that plain `http:` may reach: this machine itself (a server run next
+ * to the app in development), and `.local` mDNS names. Anything else would
+ * carry the Firebase ID token and every financial record in clear text over
+ * whatever network sits in between — public Wi-Fi included.
+ */
+function allowsPlainHttp(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '[::1]' ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    host.endsWith('.local')
+  )
+}
+
+/**
  * "money.example.com", "https://money.example.com/", "  http://localhost:3100 "
  * all resolve to the same normalized origin (no trailing slash, scheme
  * defaulted to https so a bare domain typed by a user works out of the box).
- * Throws RemoteConfigError('invalid', …) — never returns something unusable.
+ * Throws RemoteConfigError('invalid', …) — never returns something unusable —
+ * and RemoteConfigError('insecure', …) for `http:` to anything but this
+ * machine or a `.local` name (see allowsPlainHttp): a self-hosted server has
+ * to sit behind TLS. Only new connections go through this; a device already
+ * connected to an `http:` server keeps working with it.
  */
 export function normalizeServerUrl(input: string): string {
   const trimmed = input.trim().replace(/\/+$/, '')
   if (!trimmed) throw new RemoteConfigError('invalid', 'Server URL is empty')
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  let url: URL
   try {
-    const url = new URL(withScheme)
-    return `${url.protocol}//${url.host}`
+    url = new URL(withScheme)
   } catch {
     throw new RemoteConfigError('invalid', `Not a valid URL: ${input}`)
   }
+  if (url.protocol === 'http:' && !allowsPlainHttp(url.hostname)) {
+    throw new RemoteConfigError('insecure', `HTTPS required: ${url.host}`)
+  }
+  return `${url.protocol}//${url.host}`
 }
 
 export function apiBaseUrl(serverUrl: string): string {
@@ -58,9 +83,11 @@ export function apiBaseUrl(serverUrl: string): string {
 }
 
 /** Maps a fetchRemoteConfig() failure to an i18n message key (see messages/server.ts) — shared by ServerSetupView and SettingsModal.vue's "change server" flow so both report the same errors the same way. */
-export function describeRemoteConfigError(error: unknown): 'server.errorUnreachable' | 'server.errorInvalid' | 'server.errorUnknown' {
+export function describeRemoteConfigError(error: unknown): 'server.errorUnreachable' | 'server.errorInvalid' | 'server.errorInsecure' | 'server.errorUnknown' {
   if (error instanceof RemoteConfigError) {
-    return error.code === 'network' ? 'server.errorUnreachable' : 'server.errorInvalid'
+    if (error.code === 'network') return 'server.errorUnreachable'
+    if (error.code === 'insecure') return 'server.errorInsecure'
+    return 'server.errorInvalid'
   }
   return 'server.errorUnknown'
 }

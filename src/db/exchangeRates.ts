@@ -160,7 +160,9 @@ async function flushServerQueue(): Promise<void> {
         for (const snapshot of response.snapshots ?? []) byDate.set(snapshot.date, snapshot.rates)
         if (response.latest) found.latest = response.latest
       } catch {
-        // Unreachable, or an older backend without this endpoint — covered by the direct download.
+        // Unreachable, or an older backend without this endpoint: those days
+        // resolve to null and are asked for again on the next lookup (see
+        // downloadFromNetwork).
       }
     }),
   )
@@ -171,17 +173,18 @@ async function flushServerQueue(): Promise<void> {
 }
 
 /**
- * The backend first (see fetchViaServer), then the rates API directly —
- * also for today when the server's "latest" is more than a day old, which
- * is what it falls back to when it can't reach the API itself; if the
- * direct download fails too, that older day is still better than nothing.
+ * With a server, only through it (see fetchViaServer): asking the rates API
+ * directly would tell jsDelivr and Cloudflare this device's IP and which
+ * days its owner is looking at. A day the server doesn't return (still
+ * downloading there, or the server unreachable) comes back null: getSnapshot
+ * asks again on the next lookup, and resolveSnapshot answers with the
+ * nearest stored day meanwhile. A `latest` the server couldn't refresh for a
+ * few days is still the best there is. Without a server (local mode), the
+ * rates API directly.
  */
 async function downloadFromNetwork(key: string, isToday: boolean): Promise<Downloaded | null> {
-  const viaServer = hasConfiguredServer() ? await fetchViaServer(key, isToday) : null
-  const staleToday = isToday && viaServer != null && (viaServer.date ?? '') < dateKey(Date.now() - 24 * 60 * 60 * 1000)
-  if (viaServer && !staleToday) return viaServer
-  const direct = await withDownloadSlot(() => downloadSnapshot(isToday ? 'latest' : key))
-  return direct ?? viaServer
+  if (hasConfiguredServer()) return fetchViaServer(key, isToday)
+  return withDownloadSlot(() => downloadSnapshot(isToday ? 'latest' : key))
 }
 
 /**
@@ -298,23 +301,25 @@ export async function resolveLatestSnapshot(): Promise<RateSnapshot | null> {
   return stored.rates
 }
 
-/** `amount` at `snapshot`'s rate, or unchanged (1:1) when there's no rate to use. */
-function convertWith(snapshot: RateSnapshot | null, amount: number, from: string, to: string): number {
+/** `amount` at `snapshot`'s rate, or null when it has none for the pair (or there's no snapshot at all). */
+function convertWith(snapshot: RateSnapshot | null, amount: number, from: string, to: string): number | null {
   const rate = snapshot ? crossRate(snapshot, from, to) : null
-  return rate == null ? amount : amount * rate
+  return rate == null ? null : amount * rate
 }
 
 /**
  * Converts an amount between any two currencies at the rate of `when`'s day
- * (see snapshotKey) — today's by default. Falls back to 1:1 only when no
- * rate at all is available, so calculations never throw.
+ * (see snapshotKey) — today's by default — for an amount that gets stored.
+ * Null when there's no rate for the pair on the device at all (offline on a
+ * new device, a currency the API doesn't quote): never a made-up 1:1, which
+ * would be saved as if it were the real figure. The caller asks the user.
  */
-export async function convertAmount(
+export async function convertAmountOrNull(
   amount: number,
   from: string,
   to: string,
   when: number | Date = Date.now(),
-): Promise<number> {
+): Promise<number | null> {
   if (from === to) return amount
   return convertWith(await resolveSnapshot(snapshotKey(when)), amount, from, to)
 }
@@ -322,10 +327,13 @@ export async function convertAmount(
 /**
  * Converts at today's rate for "current value" rollups that are only shown.
  * Until today's own snapshot is in, it uses the newest stored day (see
- * resolveLatestSnapshot), so callers read ratesRevision to recompute. Use
- * convertAmount for an amount that gets stored, which waits for the exact rate.
+ * resolveLatestSnapshot), so callers read ratesRevision to recompute. Null
+ * when there's no rate for the pair at all: the caller shows its total as
+ * approximate (see stores/accounts.ts's totalBalanceInBase) rather than
+ * counting it 1:1 as if it were exact. Use convertAmountOrNull for an amount
+ * that gets stored, which waits for the exact day's rate.
  */
-export async function convertLatest(amount: number, from: string, to: string): Promise<number> {
+export async function convertLatestOrNull(amount: number, from: string, to: string): Promise<number | null> {
   if (from === to) return amount
   return convertWith(await resolveLatestSnapshot(), amount, from, to)
 }

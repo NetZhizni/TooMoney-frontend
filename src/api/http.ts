@@ -95,6 +95,8 @@ http.interceptors.response.use(
     return response
   },
   async (error) => {
+    // Cancelled on purpose (see api/receipts.ts's scanReceipt): says nothing about the server.
+    if (axios.isCancel(error)) return Promise.reject(error)
     if (error.response && error.response.status < 500) markBackendReachable()
     else markBackendUnreachable()
 

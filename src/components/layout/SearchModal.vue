@@ -106,6 +106,7 @@ function openResult(tx: Transaction) {
         type="text"
         class="input search-input"
         :placeholder="t('transactions.search.placeholder')"
+        :aria-label="t('transactions.search.title')"
         autofocus
       />
 

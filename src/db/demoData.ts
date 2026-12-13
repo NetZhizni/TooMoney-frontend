@@ -6,7 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { putAndQueue } from './sync'
 import { newId } from '../utils/id'
-import { convertAmount } from './exchangeRates'
+import { convertAmountOrNull } from './exchangeRates'
 import { resolveCategoryCurrency } from '../utils/currencies'
 import { monthKeyFromTimestamp, roundToNiceAmount } from '../utils/budget'
 import { DEFAULT_CATEGORY_DEFS, DEFAULT_SUBCATEGORY_DEFS } from './defaultCategories'
@@ -16,6 +16,11 @@ import type { DefaultCategoryDef } from './defaultCategories'
 import type { Account, Budget, Category, Receipt, Tag, Transaction, TransactionType } from '../types/models'
 
 const DEMO_MONTHS = 6
+
+/** Today's rate for the made-up figures below; with no rate on the device, face value — they're sample data either way. */
+async function convertAmount(amount: number, from: string, to: string): Promise<number> {
+  return (await convertAmountOrNull(amount, from, to)) ?? amount
+}
 
 function randInt(min: number, max: number): number {
   return Math.floor(min + Math.random() * (max - min + 1))

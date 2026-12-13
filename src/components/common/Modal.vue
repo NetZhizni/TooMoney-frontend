@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { t } from '../../i18n'
 import { useModalTopmost } from '../../composables/useModalTopmost'
 
@@ -12,7 +12,15 @@ const emit = defineEmits<{ close: [] }>()
 // Keeps Tab navigation confined to whichever popup is actually on top (see
 // useModalTopmost's doc comment) — the app behind it, and any Modal stacked
 // underneath this one, are marked `inert` for as long as this isn't it.
-const isTopmost = useModalTopmost(computed(() => props.open))
+// It also gets a history entry of its own while open, so the browser's Back
+// closes it, through requestClose (see utils/modalHistory.ts).
+const isTopmost = useModalTopmost(
+  computed(() => props.open),
+  () => requestClose(),
+)
+
+// Names the dialog after its title for screen readers (aria-labelledby).
+const titleId = useId()
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -25,10 +33,19 @@ function getFocusable(container: HTMLElement): HTMLElement[] {
   )
 }
 
-// Wraps Tab/Shift+Tab at the edges of the sheet instead of letting focus run
-// off into the (inert) rest of the document, so the popup behaves like a
-// proper modal dialog even once it's the only thing left in tab order.
+// Esc closes the popup, as its ✕ would. Tab/Shift+Tab wrap at the edges of
+// the sheet instead of letting focus run off into the (inert) rest of the
+// document, so the popup behaves like a proper modal dialog even once it's
+// the only thing left in tab order. Listens only while this is the topmost
+// popup, so Esc closes one popup at a time.
 function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    // An IME composition uses Esc to cancel itself; a field that handled it already said so.
+    if (e.isComposing || e.defaultPrevented) return
+    e.preventDefault()
+    requestClose()
+    return
+  }
   if (e.key !== 'Tab' || !sheetRef.value) return
   const focusable = getFocusable(sheetRef.value)
   if (!focusable.length) {
@@ -85,6 +102,10 @@ watch(
   },
   { immediate: true },
 )
+
+// A Modal unmounted while open (its page navigated away) must not leave its
+// key handler behind on the document.
+onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
 // Swipe-down-to-dismiss on mobile — grabbable from the handle or the header,
 // mirroring native bottom-sheet behavior. Body content keeps scrolling
@@ -150,6 +171,7 @@ const sheetStyle = computed(() => {
           :class="{ wide, dragging }"
           role="dialog"
           aria-modal="true"
+          :aria-labelledby="title ? titleId : undefined"
           tabindex="-1"
           :style="sheetStyle"
         >
@@ -168,7 +190,7 @@ const sheetStyle = computed(() => {
             @touchend="onTouchEnd"
             @touchcancel="onTouchEnd"
           >
-            <h2>{{ title }}</h2>
+            <h2 :id="titleId">{{ title }}</h2>
             <button class="icon-btn" :aria-label="t('common.close')" @click="requestClose">✕</button>
           </header>
           <div class="sheet-body">

@@ -226,32 +226,40 @@ describe('resolveLatestSnapshot', () => {
   })
 })
 
-describe('convertLatest', () => {
+describe('convertLatestOrNull', () => {
   test('converts at the newest stored day while today’s is still loading', async () => {
     await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { usd: 1, uah: 41 }, fetchedAt: 0 })
     fetchMock.mockImplementation(() => new Promise(() => {}))
 
-    expect(await rates.convertLatest(100, 'USD', 'UAH')).toBeCloseTo(4100)
+    expect(await rates.convertLatestOrNull(100, 'USD', 'UAH')).toBeCloseTo(4100)
   })
 
   test('the same currency needs no lookup', async () => {
-    expect(await rates.convertLatest(100, 'UAH', 'UAH')).toBe(100)
+    expect(await rates.convertLatestOrNull(100, 'UAH', 'UAH')).toBe(100)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('null, not 1:1, for a currency the snapshot doesn’t quote', async () => {
+    await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { usd: 1, uah: 41 }, fetchedAt: 0 })
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+
+    expect(await rates.convertLatestOrNull(100, 'XAU', 'UAH')).toBeNull()
   })
 })
 
-describe('convertAmount', () => {
+describe('convertAmountOrNull', () => {
   test('converts at the given day’s rate', async () => {
     serve({ [url('2025-01-15')]: { date: '2025-01-15', usd: { usd: 1, uah: 42, eur: 0.96 } } })
 
-    expect(await rates.convertAmount(100, 'EUR', 'USD', JAN_15)).toBeCloseTo(104.17, 2)
-    expect(await rates.convertAmount(100, 'USD', 'UAH', JAN_15)).toBeCloseTo(4200)
+    expect(await rates.convertAmountOrNull(100, 'EUR', 'USD', JAN_15)).toBeCloseTo(104.17, 2)
+    expect(await rates.convertAmountOrNull(100, 'USD', 'UAH', JAN_15)).toBeCloseTo(4200)
   })
 
-  test('1:1 when no rate is available at all', async () => {
+  test('null, not 1:1, when no rate is available at all', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
 
-    expect(await rates.convertAmount(100, 'USD', 'UAH', JAN_15)).toBe(100)
+    expect(await rates.convertAmountOrNull(100, 'USD', 'UAH', JAN_15)).toBeNull()
+    expect(await rates.convertAmountOrNull(100, 'UAH', 'UAH', JAN_15)).toBe(100)
   })
 })
 
@@ -284,36 +292,34 @@ describe('via the server', () => {
     expect(await db.rateSnapshots.get('2026-09-24')).toMatchObject({ rates: { uah: 44 } })
   })
 
-  test('a day the server doesn’t return is downloaded straight from the API', async () => {
-    server.fetchRateSnapshots.mockResolvedValue({ snapshots: [snapshot('2025-01-15', 42)], latest: null })
+  test('a day the server doesn’t return stays unresolved: the API is never asked directly, and the next lookup asks the server again', async () => {
+    server.fetchRateSnapshots.mockResolvedValueOnce({ snapshots: [snapshot('2025-01-15', 42)], latest: null })
     serve({ [url('2025-01-16')]: { date: '2025-01-16', usd: { usd: 1, uah: 43 } } })
 
     const [a, b] = await Promise.all([rates.getSnapshot('2025-01-15'), rates.getSnapshot('2025-01-16')])
 
     expect(a).toEqual({ usd: 1, uah: 42 })
-    expect(b).toEqual({ usd: 1, uah: 43 })
-    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([url('2025-01-16')])
+    expect(b).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    server.fetchRateSnapshots.mockResolvedValueOnce({ snapshots: [snapshot('2025-01-16', 43)], latest: null })
+    expect(await rates.getSnapshot('2025-01-16')).toEqual({ usd: 1, uah: 43 })
   })
 
-  test('an unreachable server falls back to the API', async () => {
+  test('an unreachable server gives no rates rather than sending the lookup to the API', async () => {
     server.fetchRateSnapshots.mockRejectedValue(new Error('Network Error'))
     serve({ [url('2025-01-15')]: { date: '2025-01-15', usd: { usd: 1, uah: 42 } } })
 
-    expect(await rates.getSnapshot('2025-01-15')).toEqual({ usd: 1, uah: 42 })
+    expect(await rates.getSnapshot('2025-01-15')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  test('a days-old `latest` from the server gives way to a fresh one from the API', async () => {
+  test('a days-old `latest` from the server is still used, without asking the API', async () => {
     server.fetchRateSnapshots.mockResolvedValue({ snapshots: [], latest: snapshot('2026-09-20', 41) })
     serve({ [url('latest')]: { date: '2026-09-25', usd: { usd: 1, uah: 44 } } })
 
-    expect(await rates.getSnapshot('2026-09-25')).toEqual({ usd: 1, uah: 44 })
-  })
-
-  test('...but is still used when the API can’t be reached either', async () => {
-    server.fetchRateSnapshots.mockResolvedValue({ snapshots: [], latest: snapshot('2026-09-20', 41) })
-    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
-
     expect(await rates.getSnapshot('2026-09-25')).toEqual({ usd: 1, uah: 41 })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   test('a big period is split into requests of at most 200 days', async () => {

@@ -38,6 +38,19 @@
   outline: none;
 }
 
+// iOS Safari zooms the page in when a field set in under 16px gets focus,
+// and since pinch zoom is allowed (index.html, WCAG 1.4.4) the page then
+// stays zoomed in. On touch screens every text field is set in
+// --fs-input-touch instead, over whatever a component's scoped style says,
+// hence !important.
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+  select,
+  textarea {
+    font-size: var(--fs-input-touch) !important;
+  }
+}
+
 .input:focus,
 .field input:focus,
 .field select:focus,

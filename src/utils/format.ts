@@ -1,6 +1,12 @@
 import { reactive, ref, watch } from 'vue'
 import { locale, BCP47 } from '../i18n/locale'
 import http from '../api/http'
+import { currencyFractionDigits, roundMoney } from './money'
+
+// Day keys live in their own dependency-free module (db/recurring.ts runs
+// without the i18n and http modules this one pulls in), and are re-exported
+// here for everything else.
+export { dateKey, dateFromKey, dateKeyToTimestamp } from './dateKey'
 
 // The BCP-47 tag of the app language. Read through `locale.value` on every
 // call (not cached in a variable), so a render or computed that formats
@@ -110,6 +116,18 @@ function numberFormatLocale(style: NumberFormatStyle): string {
   return style === 'auto' ? intlLocale() : NUMBER_FORMAT_LOCALE[style]
 }
 
+/**
+ * Whether amounts are written with a decimal comma under the current number
+ * format — "1 234,56" in uk, de, pl, fr, ru, … — rather than a point
+ * ("1,234.56" in en). Read off Intl for the language when the format follows
+ * it ('auto'), so every one of the app's languages gets its own answer.
+ */
+export function usesDecimalComma(): boolean {
+  const tag = numberFormatLocale(numberFormatSetting.value)
+  const parts = cachedFormatter(`decimal|${tag}`, () => new Intl.NumberFormat(tag)).formatToParts(1.1)
+  return parts.find((p) => p.type === 'decimal')?.value === ','
+}
+
 // ---------- Currency display (Settings → "Формат валюти") ----------
 // How a currency itself is rendered next to the number — independent of the
 // number format above (that's only the grouping/decimal punctuation). The
@@ -169,7 +187,8 @@ function moneyFormat(locale: string, currency: string, currencyDisplay: Currency
       currency,
       currencyDisplay,
       signDisplay: signed ? 'exceptZero' : 'auto',
-      maximumFractionDigits: 2,
+      // The currency's own number of decimals (Intl's default for it): two
+      // for most, none for JPY, three for KWD.
       trailingZeroDisplay: 'stripIfInteger',
     }),
   )
@@ -192,11 +211,40 @@ export function formatMoneyAs(
   style: NumberFormatStyle,
   opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {},
 ): string {
-  return moneyFormat(numberFormatLocale(style), currency, opts.currencyDisplay ?? currencyDisplaySetting.value, !!opts.signed).format(amount)
+  // Rounded on the decimal figure first: Intl rounds the binary one, which
+  // turns 1.005 into "1,00" and a float tail like −2.8e-17 into "-0 ₴".
+  const value = roundMoney(amount, currencyFractionDigits(currency))
+  const locale = numberFormatLocale(style)
+  try {
+    return moneyFormat(locale, currency, opts.currencyDisplay ?? currencyDisplaySetting.value, !!opts.signed).format(value)
+  } catch {
+    // Not a currency code Intl knows (a hand-edited backup, say): the number
+    // and the code as they are, rather than an exception that takes down
+    // the whole list it's rendered in.
+    const number = cachedFormatter(`plain|${locale}|${opts.signed}`, () =>
+      new Intl.NumberFormat(locale, { maximumFractionDigits: 2, signDisplay: opts.signed ? 'exceptZero' : 'auto' }),
+    ).format(value)
+    return `${number} ${currency}`
+  }
 }
 
 export function formatMoney(amount: number, currency: string, opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {}): string {
   return formatMoneyAs(amount, currency, numberFormatSetting.value, opts)
+}
+
+/**
+ * formatMoney, with a leading "≈" when `approximate` — a total that had to
+ * count an amount without a rate for its currency (see
+ * db/exchangeRates.ts's convertLatestOrNull, composables/useBaseCurrency.ts).
+ */
+export function formatMoneyApprox(
+  amount: number,
+  currency: string,
+  approximate: boolean,
+  opts: { signed?: boolean; currencyDisplay?: CurrencyDisplayStyle | null } = {},
+): string {
+  const text = formatMoney(amount, currency, opts)
+  return approximate ? `≈ ${text}` : text
 }
 
 /**
@@ -411,13 +459,15 @@ export function dayHeader(date: Date): { day: number; weekday: string; monthYear
   }
 }
 
-/** Trailing "year" abbreviation uk grammar wants after a full date ("2026 р."); en has no equivalent. */
-const YEAR_SUFFIX: Record<string, string> = { uk: ' р.', en: '' }
-
+/**
+ * "Пʼятниця, 12 грудня 2026 р." / "Saturday, December 12, 2026" — the full
+ * date in the app's language, in that language's own order and grammar
+ * (Intl's, so ja/zh/hu read right too), with the first letter capitalized
+ * for locales that write weekdays in lowercase.
+ */
 export function fullDateLabel(date: Date): string {
-  const weekday = WEEKDAYS[date.getDay()]
-  const capitalized = weekday.charAt(0).toUpperCase() + weekday.slice(1)
-  return `${capitalized}, ${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()]} ${date.getFullYear()}${YEAR_SUFFIX[locale.value]}`
+  const text = dateTimeFormat(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date)
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>>
@@ -447,54 +497,29 @@ watch(
   { flush: 'sync' },
 )
 
-interface TimeWords {
-  justNow: string
-  ago: string
-  seconds: PluralForms
-  minutes: PluralForms
-  hours: PluralForms
-  days: PluralForms
-}
+const relativeTimeFormats = new Map<string, Intl.RelativeTimeFormat>()
 
-const TIME_WORDS: Record<string, TimeWords> = {
-  uk: {
-    justNow: 'щойно',
-    ago: 'тому',
-    seconds: { one: 'секунду', few: 'секунди', many: 'секунд', other: 'секунд' },
-    minutes: { one: 'хвилину', few: 'хвилини', many: 'хвилин', other: 'хвилин' },
-    hours: { one: 'годину', few: 'години', many: 'годин', other: 'годин' },
-    days: { one: 'день', few: 'дні', many: 'днів', other: 'днів' },
-  },
-  en: {
-    justNow: 'just now',
-    ago: 'ago',
-    seconds: { one: 'second', other: 'seconds' },
-    minutes: { one: 'minute', other: 'minutes' },
-    hours: { one: 'hour', other: 'hours' },
-    days: { one: 'day', other: 'days' },
-  },
-}
-
-/** Coarse "N minutes ago" label for status timestamps (sync status, "last seen" etc.) — not for transaction dates. */
+/**
+ * Coarse "N minutes ago" label for status timestamps (sync status, "last
+ * seen" etc.) — not for transaction dates. Worded by Intl in whichever of
+ * the app's languages is on, so every one of them gets its own grammar. A
+ * moment ahead of `now` (another device's clock) reads as "now".
+ */
 export function relativeTime(ms: number, now: number = Date.now()): string {
-  const words = TIME_WORDS[locale.value]
+  const tag = intlLocale()
+  let rtf = relativeTimeFormats.get(tag)
+  if (!rtf) {
+    rtf = new Intl.RelativeTimeFormat(tag, { numeric: 'auto' })
+    relativeTimeFormats.set(tag, rtf)
+  }
   const diffSec = Math.max(0, Math.round((now - ms) / 1000))
-  if (diffSec < 5) return words.justNow
-  if (diffSec < 60) return `${diffSec} ${pluralize(diffSec, words.seconds)} ${words.ago}`
+  if (diffSec < 5) return rtf.format(0, 'second')
+  if (diffSec < 60) return rtf.format(-diffSec, 'second')
   const diffMin = Math.round(diffSec / 60)
-  if (diffMin < 60) return `${diffMin} ${pluralize(diffMin, words.minutes)} ${words.ago}`
+  if (diffMin < 60) return rtf.format(-diffMin, 'minute')
   const diffHour = Math.round(diffMin / 60)
-  if (diffHour < 24) return `${diffHour} ${pluralize(diffHour, words.hours)} ${words.ago}`
-  const diffDay = Math.round(diffHour / 24)
-  return `${diffDay} ${pluralize(diffDay, words.days)} ${words.ago}`
-}
-
-export function dateKey(date: Date | number): string {
-  const d = typeof date === 'number' ? new Date(date) : date
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  if (diffHour < 24) return rtf.format(-diffHour, 'hour')
+  return rtf.format(-Math.round(diffHour / 24), 'day')
 }
 
 /** "31 жовт." — day and abbreviated month in the app's language, for compact date lists; the year only when it isn't the current one. */
@@ -502,12 +527,6 @@ export function dayMonthShort(date: Date | number): string {
   const d = typeof date === 'number' ? new Date(date) : date
   const withYear = d.getFullYear() !== new Date().getFullYear()
   return dateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
-}
-
-/** dateKey's inverse: 'YYYY-MM-DD' as local midnight of that day (unlike `new Date(key)`, which reads it as UTC). */
-export function dateFromKey(key: string): Date {
-  const [y, m, d] = key.split('-').map(Number)
-  return new Date(y, m - 1, d)
 }
 
 export function startOfMonth(year: number, month: number): number {

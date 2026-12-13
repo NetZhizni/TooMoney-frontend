@@ -129,6 +129,7 @@ animated. Don't turn it off.
 | `--fs-title-lg` | 22px | 700 | Setup-flow headings, Overview balance |
 | `--fs-display-sm` | 26px | 700 | Secondary hero amount (dual-currency form) |
 | `--fs-display` | 34px | 700 | Hero amount (keypad), stepper number |
+| `--fs-input-touch` | 16px | — | Every text field on a touch screen (`@media (pointer: coarse)` in `_forms.scss`, applied globally): iOS zooms in on focus below 16px. Not for use in components |
 
 **Weights:** 400 for body text, 500 for field labels and chips, 600 for UI text and
 row titles, 700 for headings and every money amount. Don't use other weights.

@@ -262,7 +262,7 @@ function toggleParent(id: string | null) {
     </div>
 
     <FieldRow icon="mdiFormTextbox" :label="t('categories.form.nameLabel')">
-      <input v-model="form.name" type="text" class="field-row-value" :placeholder="t('categories.form.namePlaceholder')" />
+      <input v-model="form.name" type="text" class="field-row-value" :placeholder="t('categories.form.namePlaceholder')" :aria-label="t('categories.form.nameLabel')" />
     </FieldRow>
     <span v-if="error" class="field-error">{{ error }}</span>
 

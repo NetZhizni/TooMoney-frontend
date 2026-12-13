@@ -1,4 +1,5 @@
-import { computed, onBeforeUnmount, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
+import { createModalHistory } from '../utils/modalHistory'
 
 // Module-level (one shared stack for the whole app, not per-component): the
 // ids of every Modal currently open, in the order they were opened. Every
@@ -8,6 +9,33 @@ import { computed, onBeforeUnmount, shallowReactive, watch, type ComputedRef, ty
 // its first read and never changed — a Modal with another one opened over it
 // stayed non-inert (and kept its Tab trap listening) for good.
 const openIds = shallowReactive<symbol[]>([])
+// How to ask each open Modal to close (its `requestClose`), for the browser's Back.
+const closers = new Map<symbol, () => void>()
+
+// A history entry for each open Modal, so the browser's Back — Android's
+// hardware Back above all — closes the topmost one instead of switching the
+// page under it (see utils/modalHistory.ts). Created when this module is
+// first imported (router/index.ts does, before the app mounts), so a reload
+// on a popup's entry is put right before the first navigation.
+const modalHistory = createModalHistory({
+  history: window.history,
+  target: window,
+  openCount: () => openIds.length,
+  closeAbove: (depth) => {
+    for (const id of openIds.slice(depth).reverse()) closers.get(id)?.()
+  },
+  defer: (fn) => void nextTick(fn),
+})
+
+/** Resolves once history has an entry for each open Modal and no other: what a navigation waits for (router/index.ts). */
+export function modalHistorySettled(): Promise<void> {
+  return modalHistory.settled()
+}
+
+/** Tells the popups' history entries that the router has moved to another entry (router/index.ts). */
+export function modalHistoryPageChanged() {
+  modalHistory.pageChanged()
+}
 
 function setAppInert(inert: boolean) {
   // The Vue app root — everything a Modal isn't. Marking it `inert` while
@@ -18,6 +46,11 @@ function setAppInert(inert: boolean) {
   if (app) app.inert = inert
 }
 
+function openIdsChanged() {
+  setAppInert(openIds.length > 0)
+  modalHistory.update()
+}
+
 /**
  * Registers a Modal's `open` state with the shared stack and reports
  * whether it's the topmost (most recently opened) one. Modal.vue uses this
@@ -25,9 +58,11 @@ function setAppInert(inert: boolean) {
  * on top: the app root goes `inert` as soon as anything is open, and if a
  * second Modal opens over a first (e.g. a confirm dialog over a page-local
  * modal), the first is marked `inert` too until the one above it closes.
+ * `close` is how the browser's Back asks it to close.
  */
-export function useModalTopmost(open: Ref<boolean> | ComputedRef<boolean>) {
+export function useModalTopmost(open: Ref<boolean> | ComputedRef<boolean>, close?: () => void) {
   const id = Symbol('modal')
+  if (close) closers.set(id, close)
 
   watch(
     open,
@@ -35,16 +70,18 @@ export function useModalTopmost(open: Ref<boolean> | ComputedRef<boolean>) {
       const idx = openIds.indexOf(id)
       if (isOpen && idx === -1) openIds.push(id)
       else if (!isOpen && idx !== -1) openIds.splice(idx, 1)
-      setAppInert(openIds.length > 0)
+      else return
+      openIdsChanged()
     },
     { immediate: true },
   )
 
   onBeforeUnmount(() => {
+    closers.delete(id)
     const idx = openIds.indexOf(id)
     if (idx === -1) return
     openIds.splice(idx, 1)
-    setAppInert(openIds.length > 0)
+    openIdsChanged()
   })
 
   return computed(() => openIds.length > 0 && openIds[openIds.length - 1] === id)

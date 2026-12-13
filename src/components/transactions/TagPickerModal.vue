@@ -79,6 +79,7 @@ async function createTag() {
           type="text"
           class="input new-tag-input"
           :placeholder="t('tags.picker.newTagPlaceholder')"
+          :aria-label="t('tags.picker.newTagPlaceholder')"
           @keyup.enter="createTag"
         />
         <button class="btn btn-secondary" :disabled="!newTagName.trim() || creating" @click="createTag">

@@ -21,8 +21,9 @@ import { useSettingsStore } from '../../stores/settings'
 import { usePopupsStore } from '../../stores/popups'
 import { compressImageToBase64 } from '../../utils/imageCompress'
 import { scanReceipt, type ScannedOperation } from '../../api/receipts'
+import { atomically } from '../../db/sync'
 import { crossRate, resolveSnapshot, snapshotKey, type RateSnapshot } from '../../db/exchangeRates'
-import { dateKey, formatMoney, formatPercentDelta, formatRate, fullDateLabel } from '../../utils/format'
+import { dateFromKey, dateKey, dateKeyToTimestamp, formatMoney, formatPercentDelta, formatRate, fullDateLabel } from '../../utils/format'
 import { currencyLabel } from '../../utils/currencies'
 import { currencyFractionDigits, markupPercent, roundToCurrency, splitCharged } from '../../utils/receiptSplit'
 import { legSign, settlePayment, type LegDirection } from '../../utils/receiptPayment'
@@ -112,6 +113,11 @@ const showAccountPicker = ref(false)
 const showDatePicker = ref(false)
 const showOperationPicker = ref(false)
 const saving = ref(false)
+const saveError = ref('')
+// Where the receipt's time of day comes from, which saving keeps whatever
+// day is picked (see dateKeyToTimestamp): the saved receipt's own, the
+// seeding operation's, the scan's, or the moment it was opened.
+const timeOfDay = ref(Date.now())
 
 // Draft composition — see the file doc comment above. `stagedIds` holds ids
 // added this session but not yet actually linked in the DB (the seed
@@ -215,14 +221,36 @@ function scanErrorMessage(error: unknown): string {
   return toMessage ? toMessage(body?.data) : t('receipts.scanFailed')
 }
 
+// The scan in flight, if any. Each run (and each close or reopen) moves the
+// sequence on and aborts the request before it: an answer that arrives after
+// the sheet was closed — or reopened for another receipt, maybe an existing
+// one — must never be written into it.
+let scanSeq = 0
+let scanAbort: AbortController | null = null
+
+function cancelScan() {
+  scanSeq++
+  scanAbort?.abort()
+  scanAbort = null
+}
+
 async function runScan(file: File) {
+  cancelScan()
+  const seq = scanSeq
+  const abort = new AbortController()
+  scanAbort = abort
+  const isCurrent = () => seq === scanSeq && props.open
   phase.value = 'loading'
   errorMessage.value = ''
   try {
     const { base64, mimeType } = await compressImageToBase64(file)
-    const result = await scanReceipt(base64, mimeType)
+    if (!isCurrent()) return
+    const result = await scanReceipt(base64, mimeType, abort.signal)
+    if (!isCurrent()) return
+    scanAbort = null
     merchant.value = result.merchant ?? ''
     dateKeyVal.value = dateKey(result.date ?? Date.now())
+    timeOfDay.value = result.date ?? Date.now()
     receiptCurrencyCode.value = result.currency ?? ''
     receiptTotal.value = result.total ?? null
     printedCharged.value =
@@ -237,6 +265,8 @@ async function runScan(file: File) {
     resetCharged()
     phase.value = 'idle'
   } catch (error) {
+    if (!isCurrent()) return // cancelled, or overtaken by another scan
+    scanAbort = null
     console.error('[receipt-scan] failed', error)
     errorMessage.value = scanErrorMessage(error)
     phase.value = 'error'
@@ -250,7 +280,10 @@ function retryScan() {
 watch(
   () => props.open,
   (isOpen) => {
+    cancelScan()
     if (!isOpen) return
+    saveError.value = ''
+    timeOfDay.value = props.receiptId ? (receipt.value?.date ?? Date.now()) : (props.seedTransaction?.date ?? Date.now())
     scanDrafts.value = []
     errorMessage.value = ''
     phase.value = 'idle'
@@ -729,7 +762,7 @@ watch(
     const request = ++rateRequest
     rateSnapshot.value = null
     if (!props.open) return
-    const snapshot = await resolveSnapshot(snapshotKey(new Date(dateKeyVal.value)))
+    const snapshot = await resolveSnapshot(snapshotKey(dateFromKey(dateKeyVal.value)))
     if (request !== rateRequest) return
     rateSnapshot.value = snapshot
   },
@@ -876,10 +909,12 @@ function save() {
 
 async function commit() {
   const account = accounts.active.find((a) => a.id === accountId.value)
-  if (!account) return
+  if (!account || saving.value) return
   saving.value = true
+  saveError.value = ''
   try {
-    const when = new Date(dateKeyVal.value).getTime()
+    // The day picked, at the receipt's own time of day (see timeOfDay).
+    const when = dateKeyToTimestamp(dateKeyVal.value, timeOfDay.value)
     const foreign = isForeign.value
     const rc = receiptCurrency.value
     // Read once, before any write: every write below re-runs `items`.
@@ -896,82 +931,90 @@ async function commit() {
       chargedAmount: foreign ? chargedAmount.value : null,
     }
 
-    let rid = props.receiptId
-    if (rid) {
-      await receipts.update(rid, fields)
-    } else {
-      const created = await receipts.add({ ...fields, note: leftOutNames.join(', ') || null })
-      rid = created.id
-    }
-
-    for (const { item, line, share } of plan) {
-      if (item.kind !== 'tx') continue
-      const tx = item.tx
-      const base = { receiptId: rid, accountId: account.id, currency: account.currency, date: when }
-      if (foreign && split && line !== null && share !== undefined) {
-        // Its share of the charge, with its line of the receipt kept next to it.
-        await transactions.update(tx.id, { ...base, amount: Math.abs(share), toAmount: Math.abs(line), toCurrency: rc })
-      } else if (!foreign && line !== null && tx.currency !== account.currency) {
-        // Was a share on an account in another currency; now paid in the
-        // receipt's own, its line is its amount.
-        await transactions.update(tx.id, { ...base, amount: Math.abs(line), toAmount: undefined, toCurrency: null })
+    // One write: a save cut short (a closed tab, storage running out) leaves
+    // the receipt and its operations as they were, not half moved over.
+    await atomically(async () => {
+      let rid = props.receiptId
+      if (rid) {
+        await receipts.update(rid, fields)
       } else {
-        await transactions.update(tx.id, base)
+        const created = await receipts.add({ ...fields, note: leftOutNames.join(', ') || null })
+        rid = created.id
       }
-    }
 
-    for (const { item, share } of plan) {
-      if (item.kind !== 'draft' || isLeftOut(item)) continue
-      const draft = item.draft
-      await transactions.add({
-        type: draft.type,
-        date: when,
-        accountId: account.id,
-        categoryId: draft.categoryId!,
-        subcategoryId: draft.subcategoryId,
-        amount: foreign && split && share !== undefined ? Math.abs(share) : draft.amount,
-        currency: account.currency,
-        ...(foreign ? { toAmount: draft.amount, toCurrency: rc } : {}),
-        note: draft.note ?? undefined,
-        receiptId: rid,
-      })
-    }
-    // Every other account's part, as a transfer in this receipt: change out
-    // of the paying account, a part paid into it. Each side in its own
-    // account's currency, with a second amount only across currencies, as
-    // any transfer.
-    for (const { leg, currency, worth } of legPlan) {
-      if (worth == null) continue
-      const cross = currency !== account.currency
-      const transfer =
-        leg.direction === 'out'
-          ? {
-              accountId: account.id,
-              toAccountId: leg.accountId,
-              amount: worth,
-              currency: account.currency,
-              toAmount: cross ? leg.amount! : undefined,
-              toCurrency: cross ? currency : null,
-            }
-          : {
-              accountId: leg.accountId,
-              toAccountId: account.id,
-              amount: leg.amount!,
-              currency,
-              toAmount: cross ? worth : undefined,
-              toCurrency: cross ? account.currency : null,
-            }
-      const fields = { type: 'transfer' as const, date: when, receiptId: rid, ...transfer }
-      if (leg.txId) await transactions.update(leg.txId, fields)
-      else await transactions.add({ ...fields, note: leg.direction === 'out' ? t('receipts.change') : t('receipts.payment') })
-    }
+      for (const { item, line, share } of plan) {
+        if (item.kind !== 'tx') continue
+        const tx = item.tx
+        const base = { receiptId: rid, accountId: account.id, currency: account.currency, date: when }
+        if (foreign && split && line !== null && share !== undefined) {
+          // Its share of the charge, with its line of the receipt kept next to it.
+          await transactions.update(tx.id, { ...base, amount: Math.abs(share), toAmount: Math.abs(line), toCurrency: rc })
+        } else if (!foreign && line !== null && tx.currency !== account.currency) {
+          // Was a share on an account in another currency; now paid in the
+          // receipt's own, its line is its amount.
+          await transactions.update(tx.id, { ...base, amount: Math.abs(line), toAmount: undefined, toCurrency: null })
+        } else {
+          await transactions.update(tx.id, base)
+        }
+      }
 
-    // Прибирання застосовується лише тут, по "Зберегти" — не одразу по кліку
-    // на "Прибрати з чека" (див. removeItem()).
-    for (const id of removedIds.value) {
-      await transactions.update(id, { receiptId: null })
-    }
+      for (const { item, share } of plan) {
+        if (item.kind !== 'draft' || isLeftOut(item)) continue
+        const draft = item.draft
+        await transactions.add({
+          type: draft.type,
+          date: when,
+          accountId: account.id,
+          categoryId: draft.categoryId!,
+          subcategoryId: draft.subcategoryId,
+          amount: foreign && split && share !== undefined ? Math.abs(share) : draft.amount,
+          currency: account.currency,
+          ...(foreign ? { toAmount: draft.amount, toCurrency: rc } : {}),
+          note: draft.note ?? undefined,
+          receiptId: rid,
+        })
+      }
+      // Every other account's part, as a transfer in this receipt: change out
+      // of the paying account, a part paid into it. Each side in its own
+      // account's currency, with a second amount only across currencies, as
+      // any transfer.
+      for (const { leg, currency, worth } of legPlan) {
+        if (worth == null) continue
+        const cross = currency !== account.currency
+        const transfer =
+          leg.direction === 'out'
+            ? {
+                accountId: account.id,
+                toAccountId: leg.accountId,
+                amount: worth,
+                currency: account.currency,
+                toAmount: cross ? leg.amount! : undefined,
+                toCurrency: cross ? currency : null,
+              }
+            : {
+                accountId: leg.accountId,
+                toAccountId: account.id,
+                amount: leg.amount!,
+                currency,
+                toAmount: cross ? worth : undefined,
+                toCurrency: cross ? account.currency : null,
+              }
+        const fields = { type: 'transfer' as const, date: when, receiptId: rid, ...transfer }
+        if (leg.txId) await transactions.update(leg.txId, fields)
+        else await transactions.add({ ...fields, note: leg.direction === 'out' ? t('receipts.change') : t('receipts.payment') })
+      }
+
+      // Прибирання застосовується лише тут, по "Зберегти" — не одразу по кліку
+      // на "Прибрати з чека" (див. removeItem()).
+      for (const id of removedIds.value) {
+        await transactions.update(id, { receiptId: null })
+      }
+    })
     emit('close')
+  } catch (error) {
+    // Nothing of it was written (see atomically): the sheet stays open with what was entered.
+    console.error('[receipt] save failed', error)
+    saveError.value = t('transactions.form.saveFailed', { message: (error as Error)?.message ?? String(error) })
   } finally {
     saving.value = false
   }
@@ -1163,7 +1206,7 @@ function requestDeleteItem(tx: Transaction) {
 
     <template v-else>
       <FieldRow icon="mdiStorefrontOutline" :label="t('receipts.merchantLabel')">
-        <input v-model="merchant" type="text" class="field-row-value" :placeholder="t('receipts.merchantPlaceholder')" />
+        <input v-model="merchant" type="text" class="field-row-value" :placeholder="t('receipts.merchantPlaceholder')" :aria-label="t('receipts.merchantLabel')" />
       </FieldRow>
 
       <FieldRow
@@ -1184,7 +1227,7 @@ function requestDeleteItem(tx: Transaction) {
       <p v-else-if="selectedAccount && !isForeign" class="hint">{{ t('receipts.accountCurrencyHint') }}</p>
 
       <FieldRow tag="button" icon="mdiCalendarBlankOutline" :label="t('receipts.dateLabel')" @click="showDatePicker = true">
-        <span class="field-row-value">{{ fullDateLabel(new Date(dateKeyVal)) }}</span>
+        <span class="field-row-value">{{ dateKeyVal ? fullDateLabel(dateFromKey(dateKeyVal)) : '' }}</span>
         <template #trailing>
           <MdiIcon name="mdiChevronDown" :size="18" color="var(--text-muted)" />
         </template>
@@ -1419,6 +1462,7 @@ function requestDeleteItem(tx: Transaction) {
       </p>
       <p v-if="!receiptId && items.length && !savableCount" class="hint hint-warning">{{ t('receipts.nothingToSave') }}</p>
 
+      <p v-if="saveError" class="field-error" role="alert">{{ saveError }}</p>
       <button type="button" class="btn btn-primary save-btn" :disabled="!canSave" @click="save">{{ t('common.save') }}</button>
     </template>
   </Modal>
@@ -1556,7 +1600,7 @@ function requestDeleteItem(tx: Transaction) {
     :preset-amount="editingDraft?.amount"
     :preset-note="editingDraft?.note ?? undefined"
     :preset-type="editingDraft?.type"
-    :preset-date="new Date(dateKeyVal).getTime()"
+    :preset-date="dateFromKey(dateKeyVal).getTime()"
     :preset-receipt-id="receiptId"
     :draft-currency="receiptCurrency"
     defer-save

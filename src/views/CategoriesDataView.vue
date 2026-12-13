@@ -341,6 +341,7 @@
       :income-total="incomeTotal"
       :currency="settings.baseCurrency"
       :kind="kind"
+      :approximate="baseCurrency.approximate"
     />
 
     <TransitionGroup

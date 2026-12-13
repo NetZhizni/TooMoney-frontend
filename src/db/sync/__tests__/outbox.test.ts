@@ -114,6 +114,32 @@ describe('pushOutbox', () => {
     expect(canRetry(issue)).toBe(false)
   })
 
+  test('a recurring occurrence another device booked and someone deleted stays deleted, with nothing to report', async () => {
+    await queuedOffline(() => putAndQueue('transactions', USER, [{ id: 'occ', templateId: 'r', amount: 50 }]))
+    api.post.mockImplementation(async (url: string) => {
+      if (url === '/transactions/bulk') return { data: { items: [{ id: 'occ', ok: false, status: 410, reason: 'deleted' }] } }
+      return { data: { items: [{ id: 'occ', templateId: 'r', amount: 50, deletedAt: Date.now() }] } } // /transactions/by-ids: its tombstone
+    })
+
+    await pushOutbox(USER)
+
+    expect(await db.outbox.count()).toBe(0)
+    expect(await db.syncIssues.count()).toBe(0)
+    expect(await db.transactions.get('occ')).toBeUndefined()
+  })
+
+  test('an ordinary operation refused as deleted is still reported', async () => {
+    await queuedOffline(() => putAndQueue('transactions', USER, [{ id: 'plain', amount: 50 }]))
+    api.post.mockImplementation(async (url: string) => {
+      if (url === '/transactions/bulk') return { data: { items: [{ id: 'plain', ok: false, status: 410, reason: 'deleted' }] } }
+      return { data: { items: [] } }
+    })
+
+    await pushOutbox(USER)
+
+    expect(await db.syncIssues.toArray()).toMatchObject([{ reason: 'deleted', recordId: 'plain' }])
+  })
+
   test('a server-side failure holds the queue, then is parked as an issue after MAX_ATTEMPTS', async () => {
     await queuedOffline(async () => {
       await putAndQueue('accounts', USER, [account('poison')])

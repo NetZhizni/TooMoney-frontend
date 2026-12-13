@@ -1,6 +1,7 @@
 import type { PeriodGranularity } from '../stores/period'
 import type { Budget } from '../types/models'
 import type { Convert } from './transactionAmounts'
+import { roundMoney } from './money'
 
 /**
  * A budget's amount in `currency`. As set when that's the currency it was set
@@ -10,7 +11,7 @@ import type { Convert } from './transactionAmounts'
  */
 export function budgetAmountIn(b: Pick<Budget, 'amount' | 'currency'>, currency: string, convert: Convert): number {
   if (!b.currency || b.currency === currency) return b.amount
-  return Math.round(convert(b.amount, b.currency, currency) * 100) / 100
+  return roundMoney(convert(b.amount, b.currency, currency), currency)
 }
 
 /**
@@ -72,9 +73,12 @@ export interface BudgetProgress {
 /** Progress of `spent` against a monthly budget limit, or null when there's no (valid) budget set. */
 export function budgetProgress(spent: number, budgetAmount: number | undefined | null): BudgetProgress | null {
   if (!budgetAmount || budgetAmount <= 0) return null
+  // Compared on cents: a sum of operations carries float tails, and 100 spent
+  // against a budget of 100 must not read "over by 0 ₴".
+  const rest = roundMoney(budgetAmount - spent)
   return {
-    pct: Math.min(100, Math.round((spent / budgetAmount) * 100)),
-    over: spent > budgetAmount,
+    pct: Math.max(0, Math.min(100, Math.round((spent / budgetAmount) * 100))),
+    over: rest < 0,
     spent,
     amount: budgetAmount,
   }

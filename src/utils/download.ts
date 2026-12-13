@@ -8,5 +8,7 @@ export function downloadFile(content: BlobPart, filename: string, mimeType: stri
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // Not right away: Safari may still be starting the download when click()
+  // returns, and revoking the URL under it cancels the download.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

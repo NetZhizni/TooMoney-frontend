@@ -6,9 +6,9 @@ import { useTransactionsStore } from '../stores/transactions'
 import { useSettingsStore } from '../stores/settings'
 import { useViewAsStore } from '../stores/viewAs'
 import { resolveAccountLabel } from '../utils/accountLabel'
-import { toCsv, CSV_BOM, type CsvCell } from '../utils/csv'
+import { safeText, toCsv, CSV_BOM, type CsvCell } from '../utils/csv'
 import { downloadFile } from '../utils/download'
-import { dateKey, formatDate, getNumberFormatSetting } from '../utils/format'
+import { dateKey, formatDate, usesDecimalComma } from '../utils/format'
 import { resolveCategoryCurrency } from '../utils/currencies'
 import {
   nativeSignedAmount,
@@ -17,7 +17,7 @@ import {
   type ToBase,
 } from '../utils/transactionAmounts'
 import { crossRate, resolveSnapshot, snapshotKey, type RateSnapshot } from './exchangeRates'
-import { t, locale } from '../i18n'
+import { t } from '../i18n'
 import type { Transaction } from '../types/models'
 
 // ";" + comma decimals opens correctly in Excel under a Ukrainian/European
@@ -26,15 +26,14 @@ import type { Transaction } from '../types/models'
 // number format gets Excel's own default instead (",", period decimals) for
 // the same no-manual-import reason — Google Sheets needs the delimiter
 // picked manually on import either way, an acceptable trade-off here.
-// Follows Settings → "Формат чисел" (see format.ts), falling back to the
-// text language for 'auto' same as it did before that setting existed.
+// Follows Settings → "Формат чисел" (see format.ts), and for 'auto' the app
+// language's own decimal separator as Intl has it — a comma for de, pl, fr,
+// ru and the rest, not only uk, so Excel in any of them splits the columns.
 // Computed fresh on every export (not once at module load) so a change of
 // language or number format since the last export is picked up — both apply
 // live (see i18n/locale.ts and format.ts).
 function csvNumberFormat(): { delimiter: string; decimalSeparator: string } {
-  const numberFormatSetting = getNumberFormatSetting()
-  const usesCommaDecimal = numberFormatSetting === 'auto' ? locale.value === 'uk' : numberFormatSetting === 'uk' || numberFormatSetting === 'eu'
-  return usesCommaDecimal ? { delimiter: ';', decimalSeparator: ',' } : { delimiter: ',', decimalSeparator: '.' }
+  return usesDecimalComma() ? { delimiter: ';', decimalSeparator: ',' } : { delimiter: ',', decimalSeparator: '.' }
 }
 
 function typeLabel(type: Transaction['type']): string {
@@ -95,10 +94,12 @@ export async function buildTransactionsCsv(): Promise<string> {
   const snapshots = new Map<string, RateSnapshot | null>(
     await Promise.all([...neededKeys].map(async (key) => [key, await resolveSnapshot(key)] as const)),
   )
+  // A day with no rate for the pair leaves that row's base-currency cell
+  // empty rather than filled in at 1:1, which would read as a real figure.
   const toBase: ToBase = (amount, currency, when = Date.now()) => {
     const snapshot = snapshots.get(snapshotKey(when))
     const rate = snapshot ? crossRate(snapshot, currency, base) : null
-    return amount * (rate ?? 1)
+    return rate == null ? Number.NaN : amount * rate
   }
 
   const { delimiter, decimalSeparator } = csvNumberFormat()
@@ -113,18 +114,21 @@ export async function buildTransactionsCsv(): Promise<string> {
       toBase,
       t.date,
     )
+    // Every name and note is someone's own text (categories and tags are the
+    // whole family's): safeText keeps one shaped like a formula from running
+    // when the file is opened in a spreadsheet.
     rows.push([
       formatDate(t.date),
       typeLabel(t.type),
-      resolveAccountLabel(t.accountId, viewAs.effectiveUid, allAccounts.all, profiles.all),
-      t.type === 'transfer' ? resolveAccountLabel(t.toAccountId, viewAs.effectiveUid, allAccounts.all, profiles.all) : '',
-      categories.byId(t.categoryId)?.name ?? '',
-      categories.byId(t.subcategoryId)?.name ?? '',
-      (t.tagIds ?? []).map((id) => tags.byId(id)?.name).filter(Boolean).join(', '),
+      safeText(resolveAccountLabel(t.accountId, viewAs.effectiveUid, allAccounts.all, profiles.all)),
+      t.type === 'transfer' ? safeText(resolveAccountLabel(t.toAccountId, viewAs.effectiveUid, allAccounts.all, profiles.all)) : '',
+      safeText(categories.byId(t.categoryId)?.name),
+      safeText(categories.byId(t.subcategoryId)?.name),
+      safeText((t.tagIds ?? []).map((id) => tags.byId(id)?.name).filter(Boolean).join(', ')),
       formatAmount(signedAmount, decimalSeparator),
       t.currency,
-      formatAmount(signedBaseAmount, decimalSeparator),
-      t.note ?? '',
+      Number.isFinite(signedBaseAmount) ? formatAmount(signedBaseAmount, decimalSeparator) : '',
+      safeText(t.note),
     ])
   }
 

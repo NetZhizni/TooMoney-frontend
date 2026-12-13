@@ -1,6 +1,8 @@
+import { nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { updatePageTransition } from '../composables/usePageTransition'
+import { modalHistoryPageChanged, modalHistorySettled } from '../composables/useModalTopmost'
 
 // Auth gating lives in App.vue (it renders LoginView directly and never
 // mounts RouterView until signed in), so there's no dedicated /login route
@@ -42,6 +44,20 @@ export const router = createRouter({
   history: createWebHistory(),
   routes,
 })
+
+// Each open popup has a history entry of its own, so the browser's Back
+// closes it instead of switching the page (utils/modalHistory.ts). A
+// navigation waits until those entries match the popups open: a popup closed
+// just before a push (SettingsModal's links) first takes its entry back, or
+// the page would be pushed above it and then taken away with it. nextTick
+// lets a popup closed in the same tick as the push register as closed.
+// Registered before every other guard, so all of them see history settled.
+router.beforeEach(async () => {
+  await nextTick()
+  await modalHistorySettled()
+  return true
+})
+router.afterEach(() => modalHistoryPageChanged())
 
 // Decides the page-slide direction (see usePageTransition.ts) before the
 // navigation resolves, so App.vue's <RouterView> transition already knows

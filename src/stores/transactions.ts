@@ -44,13 +44,14 @@ export const useTransactionsStore = defineStore('transactions', () => {
     return toOwnerId && toOwnerId !== ownerId ? [ownerId, toOwnerId] : [ownerId]
   }
 
-  async function add(input: NewTransactionInput): Promise<Transaction> {
+  /** `opts.id`: an id worked out for it rather than a fresh one — a recurring occurrence's (see db/recurring.ts's occurrenceId). */
+  async function add(input: NewTransactionInput, opts: { id?: string } = {}): Promise<Transaction> {
     assertWritable()
     const { toOwnerId, ...rest } = input
     const now = Date.now()
     const tx: Transaction = {
       ...rest,
-      id: newId(),
+      id: opts.id ?? newId(),
       ownerId: authStore.uid!,
       participantIds: participantsFor(authStore.uid!, toOwnerId),
       createdAt: now,

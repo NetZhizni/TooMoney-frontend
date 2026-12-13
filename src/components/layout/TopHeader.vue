@@ -8,7 +8,7 @@ import { useProfilesStore } from '../../stores/profiles'
 import { useLatestRun } from '../../composables/useLatestRun'
 import { useCountUp } from '../../composables/useCountUp'
 import { useVerticalSwipe, type SwipeDirection } from '../../composables/useVerticalSwipe'
-import { formatMoney } from '../../utils/format'
+import { formatMoneyApprox } from '../../utils/format'
 import { stepViewAs, viewAsCycle } from '../../utils/viewAsCycle'
 import { t } from '../../i18n'
 import MdiIcon from '../common/MdiIcon.vue'
@@ -29,12 +29,15 @@ const profiles = useProfilesStore()
 const avatarProfile = computed(() => (viewAs.mode === 'user' ? profiles.byId(viewAs.effectiveUid) : authStore.profile))
 
 const totalBalance = ref<number | null>(null)
+// Some account counted without a rate for its currency (see totalBalanceInBase).
+const totalApproximate = ref(false)
 const totalBalanceGuard = useLatestRun()
 watchEffect(async () => {
   const run = totalBalanceGuard.start()
-  const value = await accounts.totalBalanceInBase(settings.baseCurrency)
+  const { total, approximate } = await accounts.totalBalanceInBase(settings.baseCurrency)
   if (!totalBalanceGuard.isCurrent(run)) return // a newer recompute started meanwhile (e.g. another profile's data arrived) — discard
-  totalBalance.value = value
+  totalBalance.value = total
+  totalApproximate.value = approximate
 })
 const animatedTotalBalance = useCountUp(totalBalance)
 
@@ -121,8 +124,8 @@ const viewingLabel = computed(() => {
             {{ t('layout.header.allAccounts') }}
             <MdiIcon name="mdiChevronDown" :size="13" color="var(--text-secondary)" />
           </span>
-          <span class="value" :class="{ negative: (totalBalance ?? 0) < 0 }">
-            {{ totalBalance === null ? '…' : formatMoney(animatedTotalBalance ?? 0, settings.baseCurrency) }}
+          <span class="value" :class="{ negative: (totalBalance ?? 0) < 0 }" :title="totalApproximate ? t('common.approximateTotalHint') : undefined">
+            {{ totalBalance === null ? '…' : formatMoneyApprox(animatedTotalBalance ?? 0, settings.baseCurrency, totalApproximate) }}
           </span>
         </button>
       </div>

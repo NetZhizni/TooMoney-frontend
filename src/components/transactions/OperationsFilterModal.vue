@@ -214,8 +214,8 @@ function resetAll() {
     <div class="field">
       <label>{{ t('transactions.filter.customPeriod') }}</label>
       <div class="row-2">
-        <input v-model="form.dateFrom" type="date" />
-        <input v-model="form.dateTo" type="date" />
+        <input v-model="form.dateFrom" type="date" :aria-label="t('transactions.filter.dateFrom')" />
+        <input v-model="form.dateTo" type="date" :aria-label="t('transactions.filter.dateTo')" />
       </div>
     </div>
 

@@ -48,13 +48,33 @@ export function useBaseCurrency() {
   // `version` is what computeds actually track, bumped once per batch.
   const snapshots = new Map<string, RateSnapshot>()
   const requested = new Set<string>()
+  // Days whose load finished with nothing: no snapshot on the device at all.
+  const unavailable = new Set<string>()
   const version = ref(0)
   let loading = 0
   let flushTimer: ReturnType<typeof setTimeout> | null = null
 
+  // Currency pairs converted at face value for want of any rate — offline on
+  // a new device, or a currency the rates API doesn't quote. Not reactive
+  // itself (convert runs inside computeds, which mustn't write state); a
+  // newly noted pair bumps `missingVersion` from a microtask instead, and
+  // `approximate` follows that. Cleared on every flush: whatever is still
+  // missing is noted again as the computeds re-run with the new rates.
+  const missingPairs = new Set<string>()
+  const missingVersion = ref(0)
+
+  function noteMissing(from: string, to: string) {
+    const pair = `${from}>${to}`
+    if (missingPairs.has(pair)) return
+    missingPairs.add(pair)
+    queueMicrotask(() => missingVersion.value++)
+  }
+
   function flush() {
     if (flushTimer) clearTimeout(flushTimer)
     flushTimer = null
+    missingPairs.clear()
+    missingVersion.value++
     version.value++
   }
 
@@ -81,6 +101,7 @@ export function useBaseCurrency() {
       load
         .then((snapshot) => {
           if (snapshot) snapshots.set(key, snapshot)
+          else unavailable.add(key)
         })
         .catch(() => {})
         .finally(onLoaded)
@@ -102,7 +123,12 @@ export function useBaseCurrency() {
     const key = when == null ? todayKey : snapshotKey(when)
     const snapshot = snapshotFor(key, todayKey) ?? (key === todayKey ? undefined : snapshotFor(todayKey, todayKey))
     const rate = snapshot ? crossRate(snapshot, from, to) : null
-    return amount * (rate ?? 1)
+    if (rate != null) return amount * rate
+    // At face value — while the day is still loading, a moment's guess; once
+    // it's clear there's no rate (none stored, or the pair isn't quoted),
+    // whatever total this goes into is marked approximate.
+    if (snapshot || (unavailable.has(key) && unavailable.has(todayKey))) noteMissing(from, to)
+    return amount
   }
 
   /** `amount` in `currency` → its equivalent in the current base currency, at `when`'s day rate (today's if omitted). */
@@ -110,5 +136,11 @@ export function useBaseCurrency() {
     return convert(amount, currency, code.value, when)
   }
 
-  return reactive({ code, toBase, convert })
+  /** Whether some amount this instance converted had no rate to go on and was counted at face value — totals built from it are shown with "≈" (see utils/format.ts's formatMoneyApprox). */
+  const approximate = computed(() => {
+    void missingVersion.value
+    return missingPairs.size > 0
+  })
+
+  return reactive({ code, toBase, convert, approximate })
 }

@@ -1,7 +1,8 @@
+import Dexie from 'dexie'
 import http from '../../api/http'
 import { db, type OutboxEntry, type SyncableEntity, type SyncIssue } from '../schema'
 import { hasConfiguredServer } from '../../config/serverConfig'
-import { DELETE_CASCADES, RESOURCE_PATH, type DeleteCascade, type SyncRow } from './registry'
+import { DELETE_CASCADES, RESOURCE_PATH, SYNC_ENTITIES, type DeleteCascade, type SyncRow } from './registry'
 import { noteAcked, pendingRecordIds, refetchRecords, tableOf } from './pull'
 import { serverNow } from './clock'
 import { withTabLock } from './lock'
@@ -58,6 +59,11 @@ type BulkResult =
   | { id: string; ok: true; data?: SyncRow }
   /** `reason`: see the backend's util/httpStatus.js reasonFor. */
   | { id: string; ok: false; status: number; reason: string; message?: string }
+
+/** A new operation booking a recurring template's occurrence, refused because that record was deleted on the server. */
+function isDeletedOccurrence(entity: SyncableEntity, entry: OutboxEntry, reason: string): boolean {
+  return entity === 'transactions' && entry.op === 'upsert' && entry.created === true && reason === 'deleted' && !!entry.payload?.templateId
+}
 
 function statusOf(error: unknown): number | undefined {
   return (error as { response?: { status?: number } })?.response?.status
@@ -140,6 +146,12 @@ async function pushChunk(entity: SyncableEntity, op: OutboxEntry['op'], chunk: O
       if (result.data) outcome.ackRows!.push(result.data)
     } else if (!result) {
       stop = true
+    } else if (isDeletedOccurrence(entity, entry, result.reason)) {
+      // A recurring occurrence this device booked, which another device had
+      // already booked and someone then deleted (see db/recurring.ts's
+      // occurrenceId): that deletion stands, so there's nothing to report.
+      outcome.settled.push(entry)
+      outcome.refetch.push(entry)
     } else if (isTerminalStatus(result.status)) {
       outcome.settled.push(entry)
       outcome.issues.push(issueFor(entry, 'rejected', result.reason, result.message))
@@ -272,8 +284,28 @@ export async function pushOutbox(currentUserId: string | null): Promise<void> {
 }
 
 function afterQueued(ownerId: string): void {
-  void pushOutbox(ownerId)
-  for (const listener of localWriteListeners) listener()
+  const notify = () => {
+    void pushOutbox(ownerId)
+    for (const listener of localWriteListeners) listener()
+  }
+  // Queued as one step of a wider write (see atomically): nothing of it is
+  // committed yet, and it may still be rolled back. The push waits for the
+  // commit, and runs outside that transaction, which it isn't part of.
+  const outer = Dexie.currentTransaction
+  if (outer) outer.on('complete', () => Dexie.ignoreTransaction(notify))
+  else notify()
+}
+
+/**
+ * Runs `write` — any number of putAndQueue/deleteAndQueue calls, directly or
+ * through the stores — as one Dexie transaction over every synced table and
+ * the outbox: either all of it lands, on the device and in the queue, or
+ * (an exception, a closed tab, storage running out) none of it does. Nothing
+ * is pushed before it commits. `write` must only await Dexie, never the
+ * network or a timer, which would end the transaction early.
+ */
+export function atomically<T>(write: () => Promise<T>): Promise<T> {
+  return db.transaction('rw', [...SYNC_ENTITIES.map((entity) => db[entity]), db.outbox], write)
 }
 
 /**

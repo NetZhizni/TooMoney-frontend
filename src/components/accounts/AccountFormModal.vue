@@ -258,7 +258,7 @@ function submit() {
     </div>
 
     <FieldRow icon="mdiFormTextbox" :label="t('accounts.form.nameLabel')">
-      <input v-model="form.name" type="text" class="field-row-value" :placeholder="t('accounts.form.namePlaceholder')" />
+      <input v-model="form.name" type="text" class="field-row-value" :placeholder="t('accounts.form.namePlaceholder')" :aria-label="t('accounts.form.nameLabel')" />
     </FieldRow>
     <span v-if="error" class="field-error">{{ error }}</span>
 
@@ -330,7 +330,7 @@ function submit() {
     </FieldRow>
 
     <FieldRow icon="mdiNoteTextOutline" :label="t('accounts.form.noteLabel')">
-      <textarea v-model="form.note" rows="2" class="field-row-value" />
+      <textarea v-model="form.note" rows="2" class="field-row-value" :aria-label="t('accounts.form.noteLabel')" />
     </FieldRow>
 
     <button class="btn btn-primary btn-block submit" :disabled="!!error" @click="submit">

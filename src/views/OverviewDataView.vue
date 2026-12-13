@@ -17,7 +17,7 @@ import CategoryRankList, { type RankRow } from '../components/overview/CategoryR
 import CategoryStatsModal, { type CategoryStatsDetail } from '../components/overview/CategoryStatsModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
 import Segmented from '../components/common/Segmented.vue'
-import { formatMoney, startOfMonth, endOfMonth, MONTHS_SHORT } from '../utils/format'
+import { formatMoney, formatMoneyApprox, startOfMonth, endOfMonth, MONTHS_SHORT } from '../utils/format'
 import { resolveCategoryCurrency } from '../utils/currencies'
 import { otherCurrencyAmount as resolveOtherCurrencyAmount, signedAmountInCurrency } from '../utils/transactionAmounts'
 import { isCrossProfileTransfer, transferCategoryLabel, TRANSFER_CATEGORY_ICON, TRANSFER_CATEGORY_COLOR } from '../utils/transferAnalytics'
@@ -441,11 +441,11 @@ function openTagOperations(tagId: string) {
   <div class="top-row">
     <div class="stat-tile expense">
       <span class="stat-label">{{ t('overview.expenses') }}</span>
-      <span class="stat-value">{{ formatMoney(animatedExpenseTotal, displayCurrency.code) }}</span>
+      <span class="stat-value" :title="displayCurrency.approximate ? t('common.approximateTotalHint') : undefined">{{ formatMoneyApprox(animatedExpenseTotal, displayCurrency.code, displayCurrency.approximate) }}</span>
     </div>
     <div class="stat-tile income">
       <span class="stat-label">{{ t('overview.income') }}</span>
-      <span class="stat-value">{{ formatMoney(animatedIncomeTotal, displayCurrency.code) }}</span>
+      <span class="stat-value" :title="displayCurrency.approximate ? t('common.approximateTotalHint') : undefined">{{ formatMoneyApprox(animatedIncomeTotal, displayCurrency.code, displayCurrency.approximate) }}</span>
     </div>
   </div>
 
@@ -453,7 +453,7 @@ function openTagOperations(tagId: string) {
     <div class="balance-text">
       <span class="stat-label">{{ t('overview.balance') }}</span>
       <span class="balance-value" :class="{ negative: netBalance < 0 }">
-        {{ formatMoney(animatedNetBalance, displayCurrency.code) }}
+        {{ formatMoneyApprox(animatedNetBalance, displayCurrency.code, displayCurrency.approximate) }}
       </span>
       <span v-if="balanceDeltaPct !== null" class="balance-delta" :class="balanceDeltaPct >= 0 ? 'up' : 'down'">
         <MdiIcon :name="balanceDeltaPct >= 0 ? 'mdiTrendingUp' : 'mdiTrendingDown'" :size="14" />

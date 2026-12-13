@@ -349,7 +349,7 @@ async function togglePause() {
     </template>
 
     <FieldRow icon="mdiNoteTextOutline" :label="t('transactions.form.noteLabel')">
-      <input v-model="form.note" type="text" class="field-row-value" :placeholder="t('transactions.form.notePlaceholder')" />
+      <input v-model="form.note" type="text" class="field-row-value" :placeholder="t('transactions.form.notePlaceholder')" :aria-label="t('transactions.form.noteLabel')" />
     </FieldRow>
 
     <FieldRow tag="button" icon="mdiTagOutline" :label="t('transactions.form.tagsLabel')" @click="showTagPicker = true">

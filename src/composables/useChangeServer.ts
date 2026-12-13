@@ -7,8 +7,8 @@ import { t } from '../i18n'
 
 type SwitchTarget = { toMode: 'local' } | { toMode: 'remote'; url: string }
 
-/** `t('sync.pendingRecords.*')`, pluralized for `count` — shared by both halves of describePendingOutbox() below. */
-function pendingRecordsLabel(count: number): string {
+/** `t('sync.pendingRecords.*')`, pluralized for `count` — shared by both halves of describePendingOutbox() below, and by ServerSetupView. */
+export function pendingRecordsLabel(count: number): string {
   return pluralize(count, {
     one: t('sync.pendingRecords.one'),
     few: t('sync.pendingRecords.few'),

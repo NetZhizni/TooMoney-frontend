@@ -9,8 +9,9 @@ import { useCategoriesStore } from '../../stores/categories'
 import { useAuthStore } from '../../stores/auth'
 import { useTagsStore } from '../../stores/tags'
 import { useTemplatesStore } from '../../stores/templates'
-import { useServerStore } from '../../stores/server'
-import { useChangeServer } from '../../composables/useChangeServer'
+import { PendingOutboxError, useServerStore } from '../../stores/server'
+import { usePopupsStore } from '../../stores/popups'
+import { pendingRecordsLabel, useChangeServer } from '../../composables/useChangeServer'
 import { forceCheckForUpdate } from '../../pwa/updateService'
 import { t, getLocaleSetting, setLocaleSetting, detectLocale, LOCALE_NAMES, localeFlagUrl } from '../../i18n'
 import type { LocaleSetting, Locale } from '../../i18n'
@@ -122,9 +123,46 @@ function openRecurring() {
   router.push('/recurring')
 }
 
-async function handleSignOut() {
+const popups = usePopupsStore()
+
+/**
+ * Sign out, keeping this account's data on the device for next time, or
+ * erasing it too — what a shared or borrowed computer needs, where the
+ * family's whole history would otherwise stay readable in IndexedDB.
+ */
+function handleSignOut() {
+  popups.choiceDialog({
+    title: t('layout.settings.signOutTitle'),
+    message: t('layout.settings.signOutMessage'),
+    actions: [
+      { label: t('layout.settings.signOut'), run: () => void signOutKeepingData() },
+      { label: t('layout.settings.signOutForget'), run: () => void signOutAndForget().catch((error) => console.error('[auth] sign out and forget failed', error)) },
+    ],
+  })
+}
+
+async function signOutKeepingData() {
   await authStore.signOut()
   emit('close')
+}
+
+/** On success the page reloads (see server.signOutAndForget); unsent changes ask first. */
+async function signOutAndForget(force = false): Promise<void> {
+  try {
+    await server.signOutAndForget({ force })
+  } catch (cause) {
+    if (!(cause instanceof PendingOutboxError)) throw cause
+    const parts: string[] = []
+    if (cause.ownCount > 0) parts.push(t('layout.settings.signOutPendingOwn', { count: cause.ownCount, label: pendingRecordsLabel(cause.ownCount) }))
+    if (cause.foreignCount > 0) parts.push(t('server.pendingOutboxForeign', { count: cause.foreignCount, label: pendingRecordsLabel(cause.foreignCount) }))
+    popups.confirmDialog({
+      title: t('server.pendingOutboxTitle'),
+      message: parts.join(' '),
+      confirmLabel: t('layout.settings.signOutForget'),
+      danger: true,
+      onConfirm: () => signOutAndForget(true),
+    })
+  }
 }
 </script>
 
@@ -182,8 +220,9 @@ async function handleSignOut() {
         </template>
         <template v-else>
           <p class="hint">{{ t('server.settings.hint') }}</p>
-          <label class="server-field-label">{{ t('server.settings.changeLabel') }}</label>
+          <label class="server-field-label" for="settings-server-url">{{ t('server.settings.changeLabel') }}</label>
           <input
+            id="settings-server-url"
             v-model="newServerUrl"
             type="text"
             inputmode="url"

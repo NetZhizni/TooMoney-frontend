@@ -47,6 +47,8 @@ export function useAmountInBase() {
     // A computed, not `baseCurrency.code` read here: that would freeze today's
     // value instead of following a switch in "Показувати суми в…".
     code: computed(() => baseCurrency.code),
+    // Some amount had no rate for its currency and counted at face value (see useBaseCurrency).
+    approximate: computed(() => baseCurrency.approximate),
     convert: baseCurrency.convert,
     amountInBase,
     amountIn,

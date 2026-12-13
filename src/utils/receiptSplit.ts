@@ -5,21 +5,9 @@
 // account's. No rate is ever stored — the effective one is just
 // charged / total, read off the two real figures. Pure, no Vue or Dexie.
 
-const fractionDigitsCache = new Map<string, number>()
+import { currencyFractionDigits } from './money'
 
-/** How many digits after the point an amount in `currency` is kept to: 2 for most, 0 for JPY. */
-export function currencyFractionDigits(currency: string): number {
-  let digits = fractionDigitsCache.get(currency)
-  if (digits === undefined) {
-    try {
-      digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
-    } catch {
-      digits = 2 // not a code Intl knows: cents, like most currencies
-    }
-    fractionDigitsCache.set(currency, digits)
-  }
-  return digits
-}
+export { currencyFractionDigits }
 
 /** `amount` rounded to the minor unit of `currency` (cents, or whole yen). */
 export function roundToCurrency(amount: number, currency: string): number {

@@ -1,7 +1,25 @@
+import { v5 as uuidv5 } from 'uuid'
 import { db } from './schema'
-import { putAndQueue, withTabLock } from './sync'
-import { newId } from '../utils/id'
+import { atomically, putAndQueue, withTabLock } from './sync'
+import { dateKey } from '../utils/dateKey'
 import type { RecurringTemplate, RecurringFrequency, Transaction } from '../types/models'
+
+// Any fixed UUID will do as the namespace: it only has to stay the same, on
+// every device and in every release, for the ids below to agree.
+const OCCURRENCE_NAMESPACE = '3b241101-e2bb-4255-8caf-4136c566a962'
+
+/**
+ * The id of the operation that books `templateId`'s occurrence on `date`'s
+ * day, derived from the two so that every device books one occurrence under
+ * the same id. Two devices that both find it due (one of them offline when
+ * the other booked it, or not synced yet) then send the server the same
+ * record twice, which it keeps once, instead of two operations doubling the
+ * expense. One deleted on another device stays deleted: the server refuses
+ * an upsert of a deleted record (see db/sync/outbox.ts).
+ */
+export function occurrenceId(templateId: string, date: number): string {
+  return uuidv5(`${templateId}:${dateKey(date)}`, OCCURRENCE_NAMESPACE)
+}
 
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
@@ -123,7 +141,7 @@ export function occurrenceTransaction(
   now: number,
 ): Transaction {
   return {
-    id: newId(),
+    id: occurrenceId(template.id, date),
     ownerId,
     participantIds: toOwnerId && toOwnerId !== ownerId ? [ownerId, toOwnerId] : [ownerId],
     type: template.type,
@@ -188,10 +206,17 @@ export async function generateDueRecurring(
     updatedTemplates.push({ ...current, nextDate: cursor, active: current.endDate == null || cursor <= current.endDate })
   }
 
-  await putAndQueue('transactions', ownerId, newTransactions)
-  await putAndQueue('recurringTemplates', ownerId, updatedTemplates)
-
-  return newTransactions.length
+  // An occurrence already on the device came from another device that booked
+  // it first (see occurrenceId): it stays as it is there — edited since,
+  // maybe — rather than being written over with the template's figures.
+  // One write, so the template never moves past occurrences that weren't booked.
+  return atomically(async () => {
+    const existing = await db.transactions.bulkGet(newTransactions.map((tx) => tx.id))
+    const toBook = newTransactions.filter((_, index) => !existing[index])
+    await putAndQueue('transactions', ownerId, toBook)
+    await putAndQueue('recurringTemplates', ownerId, updatedTemplates)
+    return toBook.length
+  })
 }
 
 /**
@@ -203,8 +228,9 @@ export async function generateDueRecurring(
  * taken from a store's in-memory list, which can still predate the other
  * tab's write.
  *
- * Two DEVICES can still both generate the same occurrence — nothing here is
- * shared between them; each occurrence would need an id both derive alike.
+ * Two DEVICES can still both find the same occurrence due (this lock is per
+ * device), but both book it under the same id (see occurrenceId), so the
+ * server ends up with one operation.
  */
 export function runDueRecurring(ownerId: string, now: number = Date.now()): Promise<number> {
   return withTabLock(`toomoney:recurring:${ownerId}`, async () => {

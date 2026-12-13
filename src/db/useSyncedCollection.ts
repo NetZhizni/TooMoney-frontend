@@ -47,7 +47,10 @@ export function useSyncedCollection<T extends { id: string }>(entity: SyncableEn
       },
       error: (error) => console.error(`[${entity}] pending liveQuery failed`, error),
     })
-    return new Promise((resolve) => {
+    // Settles on the first answer either way: a first query that fails
+    // (IndexedDB unavailable, storage broken) rejects, so the boot that waits
+    // on it can say so and offer a retry instead of waiting forever.
+    return new Promise((resolve, reject) => {
       let first = true
       subscription = liveQuery(queryFn).subscribe({
         next: (rows) => {
@@ -58,7 +61,13 @@ export function useSyncedCollection<T extends { id: string }>(entity: SyncableEn
             resolve()
           }
         },
-        error: (error) => console.error(`[${entity}] liveQuery failed`, error),
+        error: (error) => {
+          console.error(`[${entity}] liveQuery failed`, error)
+          if (first) {
+            first = false
+            reject(error instanceof Error ? error : new Error(String(error)))
+          }
+        },
       })
     })
   }

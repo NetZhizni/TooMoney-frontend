@@ -10,6 +10,7 @@ import {
   persistCachedRemoteConfig,
   persistLocalMode,
   persistServerUrl,
+  RemoteConfigError,
   type RemoteConfig,
 } from '../config/serverConfig'
 import { initFirebaseApp } from '../firebase'
@@ -19,6 +20,26 @@ import { exportData, downloadBackup } from '../db/backup'
 import { useAuthStore } from './auth'
 
 export type ServerMode = 'unconfigured' | 'local' | 'remote'
+
+/**
+ * Thrown by connect()/goLocalFirstTime() when this device, back on the setup
+ * screen, still holds changes queued for the server it used before (see
+ * init(): offline with no cached config lands there) and the step about to
+ * be taken would wipe them — connecting to a different server, or going
+ * local. Connecting to `previousUrl` itself keeps them instead. Callers
+ * (ServerSetupView) say what would be lost and retry with `{ force: true }`
+ * only once the user has accepted that.
+ */
+export class LeftoverOutboxError extends Error {
+  count: number
+  previousUrl: string | null
+  constructor(count: number, previousUrl: string | null) {
+    super(`${count} queued changes from ${previousUrl ?? 'the previous session'} would be discarded`)
+    this.name = 'LeftoverOutboxError'
+    this.count = count
+    this.previousUrl = previousUrl
+  }
+}
 
 /**
  * Thrown by switchTo() when the outbox still holds entries that are about to
@@ -61,6 +82,13 @@ export const useServerStore = defineStore('server', () => {
   const initializing = ref(true)
   const connecting = ref(false)
   const connectError = ref<string | null>(null)
+  /**
+   * The server this device was set up with, while init() can't reach it and
+   * has no cached config to boot from (see init()). App.vue then offers to
+   * retry rather than the setup screen, where connecting elsewhere would
+   * wipe the data this device still has for it.
+   */
+  const unreachableUrl = ref<string | null>(null)
 
   /**
    * Runs once, at app boot (called from App.vue). Resumes whatever this
@@ -97,10 +125,14 @@ export const useServerStore = defineStore('server', () => {
         const config = await fetchRemoteConfig(persistedUrl)
         persistCachedRemoteConfig(config)
         await bootRemote(persistedUrl, config)
-      } catch {
-        // Offline (or the server is genuinely gone) on a device that never
-        // finished setup — nothing usable to show; fall through to
-        // ServerSetupView rather than getting stuck on a splash screen.
+      } catch (error) {
+        // Offline (or the server is genuinely gone): nothing to boot Firebase
+        // with. Rather than the setup screen — where connecting anywhere but
+        // here would wipe this device's data, unsent changes included —
+        // App.vue offers to retry (retryInit) or to set up a server anyway
+        // (forgetUnreachable). A server that answers with something that
+        // isn't a TooMoney config goes straight to setup.
+        if (error instanceof RemoteConfigError && error.code === 'network') unreachableUrl.value = persistedUrl
         mode.value = 'unconfigured'
       }
       initializing.value = false
@@ -116,6 +148,18 @@ export const useServerStore = defineStore('server', () => {
 
     mode.value = 'unconfigured'
     initializing.value = false
+  }
+
+  /** "Спробувати ще" on the unreachable-server screen: boots again, as on start. */
+  async function retryInit(): Promise<void> {
+    unreachableUrl.value = null
+    initializing.value = true
+    await init()
+  }
+
+  /** "Налаштувати інший сервер" on the unreachable-server screen: on to ServerSetupView, which still guards the data (see connect()). */
+  function forgetUnreachable(): void {
+    unreachableUrl.value = null
   }
 
   async function bootRemote(url: string, config: RemoteConfig): Promise<void> {
@@ -146,30 +190,39 @@ export const useServerStore = defineStore('server', () => {
    * fresh device — init() also falls back to it when a PREVIOUSLY connected
    * device can't boot (offline + no/broken cached config, see init()'s catch
    * below), while leaving that previous server's synced rows sitting
-   * untouched in Dexie. Connecting from there — to the same server or a
-   * different one — must not let those linger: `hasLeftoverLocalData()`
-   * catches exactly that and wipes first, same as switchTo(), rather than
-   * silently merging a new server's data on top of an old one's (dangling
-   * `syncCursors` alone would be enough to make the very first pull from a
-   * genuinely different server come back empty — see its doc comment).
+   * untouched in Dexie. Connecting from there to that same server keeps
+   * them (they're still its data, and its unsent changes go out once signed
+   * in). Connecting to a different one must not let them linger:
+   * `hasLeftoverLocalData()` catches exactly that and wipes first, same as
+   * switchTo(), rather than silently merging a new server's data on top of
+   * an old one's (dangling `syncCursors` alone would be enough to make the
+   * very first pull from a genuinely different server come back empty — see
+   * its doc comment). Unsent changes stop it with LeftoverOutboxError unless
+   * `force` is passed.
    * Still reloads once connected either way (see switchTo's doc comment for
    * why: src/api/http.ts's baseURL is read once at module-eval time, and a
    * reload is the simplest way to make sure every module that read it
    * re-evaluates against the newly-persisted URL).
    */
-  async function connect(rawUrl: string): Promise<void> {
+  async function connect(rawUrl: string, opts?: { force?: boolean }): Promise<void> {
     connecting.value = true
     connectError.value = null
     try {
       const normalized = normalizeServerUrl(rawUrl)
       const config = await fetchRemoteConfig(normalized)
-      if (await hasLeftoverLocalData()) await wipeLocalState()
+      // The server this data came from: its rows, cursors and queued changes
+      // are still its own, so they're kept, and the changes go out once
+      // signed in. Anywhere else gets a clean device.
+      if (normalized !== getPersistedServerUrl() && (await hasLeftoverLocalData())) {
+        if (!opts?.force) await assertNoLeftoverOutbox()
+        await wipeLocalState()
+      }
       persistServerUrl(normalized)
       persistCachedRemoteConfig(config)
       persistLocalMode(false)
       location.reload()
     } catch (error) {
-      connectError.value = describeRemoteConfigError(error)
+      connectError.value = error instanceof LeftoverOutboxError ? null : describeRemoteConfigError(error)
       connecting.value = false
       throw error
     }
@@ -188,8 +241,9 @@ export const useServerStore = defineStore('server', () => {
    * singleton against the now-empty DB — the common, truly-fresh-device path
    * stays instant, no reload flash.
    */
-  async function goLocalFirstTime(): Promise<void> {
+  async function goLocalFirstTime(opts?: { force?: boolean }): Promise<void> {
     if (await hasLeftoverLocalData()) {
+      if (!opts?.force) await assertNoLeftoverOutbox()
       await wipeLocalState()
       persistServerUrl(null)
       persistLocalMode(true)
@@ -314,6 +368,36 @@ export const useServerStore = defineStore('server', () => {
     location.reload()
   }
 
+  /**
+   * "Вийти й забути цей пристрій" (SettingsModal): signs out and erases
+   * everything this device keeps for the family — every Dexie table, the
+   * cached profile — so nothing is left behind on a shared or borrowed
+   * computer. The server address stays, so the next person lands on sign-in.
+   * Changes still queued are pushed first; any that can't go out (offline,
+   * or another member's on a shared device) stop it with PendingOutboxError
+   * unless `force` is passed. Unlike switchTo(), no backup file is
+   * downloaded: leaving one on this device is what forgetting it avoids.
+   */
+  async function signOutAndForget(opts?: { force?: boolean }): Promise<void> {
+    const authStore = useAuthStore()
+    const uid = authStore.uid
+    if (mode.value === 'remote' && uid) {
+      try {
+        await pushOutbox(uid)
+      } catch {
+        // The count right below still catches whatever is left queued.
+      }
+    }
+    if (!opts?.force) {
+      const ownPending = uid ? await db.outbox.where('ownerId').equals(uid).count() : 0
+      const foreignPending = await countForeignOutbox(uid)
+      if (ownPending > 0 || foreignPending > 0) throw new PendingOutboxError(ownPending, foreignPending)
+    }
+    await authStore.signOut()
+    await wipeLocalState()
+    location.reload()
+  }
+
   return {
     mode,
     serverUrl,
@@ -321,15 +405,30 @@ export const useServerStore = defineStore('server', () => {
     initializing,
     connecting,
     connectError,
+    unreachableUrl,
     init,
+    retryInit,
+    forgetUnreachable,
     connect,
     goLocalFirstTime,
     backToSetup,
     switchTo,
+    signOutAndForget,
   }
 })
 
-async function wipeLocalState(): Promise<void> {
+/** Throws LeftoverOutboxError if the outbox still holds changes a wipe of the leftover data would lose (see connect()). */
+async function assertNoLeftoverOutbox(): Promise<void> {
+  const count = await db.outbox.count()
+  if (count > 0) throw new LeftoverOutboxError(count, getPersistedServerUrl())
+}
+
+/**
+ * Empties this device: every Dexie table, and the cached profile and sync
+ * time tied to the account that used it. Used before connecting it
+ * elsewhere, and by "Вийти й забути цей пристрій" (auth's signOutUser).
+ */
+export async function wipeLocalState(): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     await Promise.all(db.tables.map((table) => table.clear()))
   })

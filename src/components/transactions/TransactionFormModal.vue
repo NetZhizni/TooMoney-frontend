@@ -22,9 +22,12 @@ import { useTemplatesStore } from '../../stores/templates'
 import { useAuthStore } from '../../stores/auth'
 import { useProfilesStore } from '../../stores/profiles'
 import { useAllReceiptsStore } from '../../stores/allReceipts'
-import { convertAmount } from '../../db/exchangeRates'
-import { advance } from '../../db/recurring'
-import { dateFromKey, dateKey, endOfDay, formatMoney, fullDateLabel } from '../../utils/format'
+import { convertAmountOrNull } from '../../db/exchangeRates'
+import { advance, occurrenceId } from '../../db/recurring'
+import { atomically } from '../../db/sync'
+import { useLatestRun } from '../../composables/useLatestRun'
+import { dateFromKey, dateKey, dateKeyToTimestamp, endOfDay, formatMoney, fullDateLabel } from '../../utils/format'
+import { isValidAmount, roundMoney } from '../../utils/money'
 import { resolveAccountLabel } from '../../utils/accountLabel'
 import { resolveCategoryCurrency } from '../../utils/currencies'
 import { recentCategorySideCurrencies, recordedCategorySideCurrency } from '../../utils/transactionAmounts'
@@ -512,17 +515,34 @@ const secondaryCurrencyDisplay = computed(() => (dualPrimaryIsToAmount.value ? a
 // Exchange rate between the dual calculator's two tiles (secondary units per
 // 1 primary unit) — AmountKeypad.vue's `dual` mode uses this to keep the
 // untouched tile tracking the other one; it owns deriving/touching the
-// actual amounts itself (see its `dual.rate` prop).
-const dualRate = ref(1)
+// actual amounts itself (see its `dual.rate` prop). Null while the pair's
+// rate is loading, and when there's none on the device at all (offline, no
+// snapshot yet): the second amount is then never made up at 1:1, it has to
+// be typed in (see `error`). Only the latest lookup lands — a slow one for
+// a currency picked before (USD still downloading while EUR's came from
+// the cache) must not overwrite the rate of the pair now on screen.
+const dualRate = ref<number | null>(null)
+const dualRateLoading = ref(false)
+const rateRun = useLatestRun()
 watch(
   [() => form.date, dualPrimaryCurrency, dualSecondaryCurrency, isDualCurrency],
   async () => {
-    if (!isDualCurrency.value || !dualPrimaryCurrency.value || !dualSecondaryCurrency.value) return
-    const when = new Date(form.date).getTime()
-    dualRate.value = await convertAmount(1, dualPrimaryCurrency.value, dualSecondaryCurrency.value, when)
+    const run = rateRun.start()
+    dualRate.value = null
+    if (!isDualCurrency.value || !dualPrimaryCurrency.value || !dualSecondaryCurrency.value || !form.date) {
+      dualRateLoading.value = false
+      return
+    }
+    dualRateLoading.value = true
+    const when = dateFromKey(form.date).getTime()
+    const rate = await convertAmountOrNull(1, dualPrimaryCurrency.value, dualSecondaryCurrency.value, when).catch(() => null)
+    if (!rateRun.isCurrent(run)) return
+    dualRate.value = rate
+    dualRateLoading.value = false
   },
   { immediate: true },
 )
+const dualRateMissing = computed(() => isDualCurrency.value && !dualRateLoading.value && dualRate.value == null)
 
 const dualConfig = computed(() => {
   if (!isDualCurrency.value || !dualSecondaryCurrency.value) return undefined
@@ -727,12 +747,14 @@ async function keepCategorySide(bought: { currency: string; amount: number } | n
   if (!bought || accountCurrency === prevCurrency) return
   const primaryAmount = () => (dualPrimaryIsToAmount.value ? form.toAmount : form.amount)
   const shown = primaryAmount()
-  const when = new Date(form.date).getTime()
-  const charged = Math.round((await convertAmount(bought.amount, bought.currency, accountCurrency, when)) * 100) / 100
+  const when = form.date ? dateFromKey(form.date).getTime() : Date.now()
+  const converted = await convertAmountOrNull(bought.amount, bought.currency, accountCurrency, when).catch(() => null)
   // Overtaken while the rate loaded: another account, a reopen, the category
   // side changed, or the amount typed over.
   if (seq !== refileSeq || categorySideCurrency.value !== bought.currency || primaryAmount() !== shown) return
-  form.amount = charged
+  // No rate on the device: what the account was charged is left to be typed
+  // in rather than made up at 1:1.
+  form.amount = converted == null ? undefined : roundMoney(converted, accountCurrency)
   form.toAmount = bought.currency === accountCurrency ? undefined : bought.amount
   formResetKey.value++
 }
@@ -765,6 +787,14 @@ const error = computed(() => {
   if (form.type === 'transfer' && form.toAccountId === form.accountId) return t('transactions.form.errorAccountsMustDiffer')
   if (form.type !== 'transfer' && !form.categoryId) return t('transactions.form.errorChooseCategory')
   if (!form.amount || form.amount <= 0) return t('transactions.form.errorAmountPositive')
+  if (!isValidAmount(form.amount)) return t('transactions.form.errorAmountTooLarge')
+  // The second amount: worked out from the day's rate, or — with no rate on
+  // the device — typed in, never assumed equal to the first.
+  if (isDualCurrency.value && !(form.toAmount != null && form.toAmount > 0)) {
+    if (dualRateMissing.value) return t('transactions.form.errorRateUnavailable')
+    if (!dualRateLoading.value) return t('transactions.form.errorAmountPositive')
+  }
+  if (isDualCurrency.value && form.toAmount != null && !isValidAmount(form.toAmount)) return t('transactions.form.errorAmountTooLarge')
   // An emptied native date input becomes '', and `new Date('')` is an
   // Invalid Date — without this guard the operation would still save with a
   // NaN timestamp and then vanish from every date-grouped list (it sorts
@@ -773,8 +803,21 @@ const error = computed(() => {
   return ''
 })
 
+// Set while a save is being written: a second tap on ✓ (a slow phone, a
+// double tap) is ignored instead of saving the operation twice, and a write
+// that fails (storage full, a value IndexedDB refuses) says so here instead
+// of leaving the form open with no explanation.
+const saving = ref(false)
+const saveError = ref('')
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen) saveError.value = ''
+  },
+)
+
 async function submit() {
-  if (error.value || !form.amount) return
+  if (saving.value || error.value || !form.amount || (isDualCurrency.value && dualRateLoading.value && form.toAmount == null)) return
   // Скан-драфт (ReceiptEditModal.vue) — нічого не пишемо в БД тут: віддаємо
   // введені поля назовні, а справжньою операцією (чи ні) вони стануть лише по
   // "Зберегти" самого чека. Тип на цей момент гарантовано не 'transfer' —
@@ -789,7 +832,23 @@ async function submit() {
     })
     return
   }
-  const when = new Date(form.date).getTime()
+  saving.value = true
+  saveError.value = ''
+  try {
+    await save(form.amount)
+    emit('saved')
+  } catch (e) {
+    console.error('[transaction-form] save failed', e)
+    saveError.value = t('transactions.form.saveFailed', { message: (e as Error)?.message ?? String(e) })
+  } finally {
+    saving.value = false
+  }
+}
+
+async function save(amount: number) {
+  // The day picked, at the operation's own time of day when it's being
+  // edited (now's for a new one) — see dateKeyToTimestamp.
+  const when = dateKeyToTimestamp(form.date, props.transaction?.date ?? Date.now())
 
   const payload = {
     type: form.type,
@@ -799,7 +858,7 @@ async function submit() {
     toOwnerId: form.type === 'transfer' ? destAccount.value?.ownerId : undefined,
     categoryId: form.type !== 'transfer' ? form.categoryId : undefined,
     subcategoryId: form.type !== 'transfer' ? form.subcategoryId || null : null,
-    amount: form.amount,
+    amount,
     toAmount: isDualCurrency.value ? form.toAmount : undefined,
     // Recorded with the amount, so a later change of the category's currency
     // never re-reads it — see Transaction.toCurrency.
@@ -817,11 +876,20 @@ async function submit() {
 
   if (isEdit.value && props.transaction) {
     await transactions.update(props.transaction.id, payload)
-  } else {
+    return
+  }
+  // The operation and what it moves along (the template it books, or the
+  // one it starts) are written together or not at all.
+  await atomically(async () => {
     // receiptId only ever comes from a preset (new operation created from a
     // receipt-scan draft) — never spread into the shared `payload` above, so
     // editing an already-grouped transaction can't have it silently cleared.
-    await transactions.add({ ...payload, receiptId: props.presetReceiptId ?? null, templateId: props.occurrence?.templateId })
+    // A booked occurrence gets the id every device derives for it (see
+    // occurrenceId), so booking it on two of them still makes one operation.
+    await transactions.add(
+      { ...payload, receiptId: props.presetReceiptId ?? null, templateId: props.occurrence?.templateId },
+      props.occurrence ? { id: occurrenceId(props.occurrence.templateId, props.occurrence.date) } : undefined,
+    )
     if (props.occurrence) {
       await templates.passOccurrence(props.occurrence.templateId, props.occurrence.date)
     } else if (form.makeRecurring) {
@@ -834,7 +902,7 @@ async function submit() {
         toAccountId: payload.toAccountId,
         categoryId: payload.categoryId,
         subcategoryId: payload.subcategoryId,
-        amount: form.amount,
+        amount,
         toAmount: payload.toAmount ?? null,
         toCurrency: payload.toCurrency ?? null,
         currency: currency.value,
@@ -848,8 +916,7 @@ async function submit() {
         active: true,
       })
     }
-  }
-  emit('saved')
+  })
 }
 
 function handleDuplicate() {
@@ -964,21 +1031,22 @@ function handleDuplicate() {
       :currency-display="primaryCurrencyDisplay"
       :label="amountTypeLabel"
       :accent-color="keypadAccent"
-      :submit-disabled="!!error"
+      :submit-disabled="!!error || saving"
       :dual="dualConfig"
       @update:model-value="setDualPrimary"
       @update:dual-value="setDualSecondary"
       @submit="submit"
     >
       <FieldRow icon="mdiNoteTextOutline" :label="t('transactions.form.noteLabel')" class="note-row">
-        <input v-model="form.note" type="text" class="field-row-value" :placeholder="t('transactions.form.notePlaceholder')" />
+        <input v-model="form.note" type="text" class="field-row-value" :placeholder="t('transactions.form.notePlaceholder')" :aria-label="t('transactions.form.noteLabel')" />
       </FieldRow>
     </AmountKeypad>
 
-    <span v-if="error" class="field-error submit-error">{{ error }}</span>
+    <span v-if="error" class="field-error submit-error" role="alert">{{ error }}</span>
+    <span v-else-if="saveError" class="field-error submit-error" role="alert">{{ saveError }}</span>
 
     <FieldRow tag="button" icon="mdiCalendarBlankOutline" :label="t('transactions.dateModal.title')" class="date-row" :disabled="lockedByReceipt" @click="openDatePicker">
-      <span class="field-row-value">{{ fullDateLabel(new Date(form.date)) }}</span>
+      <span class="field-row-value">{{ form.date ? fullDateLabel(dateFromKey(form.date)) : '' }}</span>
       <template #trailing>
         <MdiIcon name="mdiChevronDown" :size="18" color="var(--text-muted)" />
       </template>
