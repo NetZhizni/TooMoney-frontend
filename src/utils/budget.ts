@@ -1,5 +1,5 @@
 import type { PeriodGranularity } from '../stores/period'
-import type { Budget } from '../types/models'
+import type { Budget, Transaction } from '../types/models'
 import type { Convert } from './transactionAmounts'
 import { roundMoney } from './money'
 
@@ -61,6 +61,37 @@ export function categoryBudgetIn(
     (month) => rows.reduce((s, b) => (b.month === month ? s + amountOf(b) : s), 0),
     () => rows.reduce((s, b) => s + amountOf(b), 0),
   )
+}
+
+/**
+ * What a category took over `txs`: every operation filed under one of
+ * `categoryIds` (the category and its subcategories, archived ones too),
+ * each counted by `amountOf` (its magnitude in the budget's currency, see
+ * useAmountInBase's amountIn). The figure a budget is measured against.
+ */
+export function categorySpent<T extends Pick<Transaction, 'categoryId' | 'subcategoryId'>>(
+  txs: readonly T[],
+  categoryIds: ReadonlySet<string>,
+  amountOf: (tx: T) => number,
+): number {
+  let sum = 0
+  for (const tx of txs) {
+    const id = tx.subcategoryId ?? tx.categoryId
+    if (id && categoryIds.has(id)) sum += amountOf(tx)
+  }
+  return sum
+}
+
+/**
+ * How far over `budget` a category went with one save: the overspend when
+ * `spentBefore` was still within it and `spentAfter` is past it, null
+ * otherwise (no budget, still within it, or already over before). Compared on
+ * cents, as budgetProgress does.
+ */
+export function budgetJustExceeded(spentBefore: number, spentAfter: number, budget: number): number | null {
+  if (!(budget > 0) || roundMoney(budget - spentBefore) < 0) return null
+  const over = roundMoney(spentAfter - budget)
+  return over > 0 ? over : null
 }
 
 export interface BudgetProgress {

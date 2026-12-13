@@ -315,7 +315,7 @@
   .account-card-move,
   .account-card-enter-active,
   .account-card-leave-active {
-    @include transition();
+    @include transition((transform, opacity), var(--dur-base));
   }
   .account-card-enter-from,
   .account-card-leave-to {

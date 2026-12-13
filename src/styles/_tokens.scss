@@ -84,9 +84,25 @@
   --fs-input-touch: 16px; // every text field on a touch screen (_forms.scss): below it, iOS zooms in on focus
 
   // ---------- Motion ----------
+  // Every transition and animation takes its timing from these (DESIGN.md,
+  // "Motion"); utils/motion.ts mirrors the durations for JS timers.
   --press-scale: 0.97; // :active shrink for every tappable control
+  --dur-fast: 0.16s; // press, hover, colors, exits, small toggles
+  --dur-base: 0.22s; // page and period slides, list items, segmented thumb
+  --dur-slow: 0.32s; // sheets and dialogs coming in
+  --dur-emphasis: 0.5s; // count-up, budget fill, one-off highlights
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); // enters and moves
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1); // leaves
+  --ease-spring: var(--ease-standard); // replaced below where linear() works
 
   font-family: var(--font-sans);
+}
+
+// A damped spring (about 4% overshoot) for things that settle: sheets, snap-backs, fills.
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(0, 0.044, 0.149, 0.284, 0.427, 0.564, 0.686, 0.789, 0.87, 0.932, 0.977, 1.007, 1.026, 1.035, 1.038, 1.037, 1.034, 1.028, 1.023, 1.018, 1.013, 1.009, 1.005, 1.003, 1);
+  }
 }
 
 @media (prefers-color-scheme: dark) {

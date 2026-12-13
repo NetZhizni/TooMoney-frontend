@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { rubberBand as rubberBandTo } from '../utils/gesture'
 
 export type SwipeDirection = 'up' | 'down'
 
@@ -14,9 +15,9 @@ const FOLLOW_LIMIT = 14
 /** How long (ms) after a drag a `click` still belongs to that drag. */
 const CLICK_GRACE = 400
 
-/** Follow-the-finger offset: 1:1 for small moves, then eases toward ±limit without passing it. */
+/** utils/gesture.ts's rubberBand, held to this control's FOLLOW_LIMIT by default. */
 export function rubberBand(delta: number, limit = FOLLOW_LIMIT): number {
-  return Math.sign(delta) * limit * (1 - Math.exp(-Math.abs(delta) / limit))
+  return rubberBandTo(delta, limit)
 }
 
 /** Which way a vertical drag of `dy` px over `ms` milliseconds swiped, or null if it was too short and too slow. */

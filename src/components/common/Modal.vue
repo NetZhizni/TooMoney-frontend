@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { t } from '../../i18n'
 import { useModalTopmost } from '../../composables/useModalTopmost'
+import { pushSample, releaseVelocity, swipeCommit, type Sample } from '../../utils/gesture'
+import { haptic } from '../../utils/haptics'
 
 const props = withDefaults(
   defineProps<{ open: boolean; title?: string; wide?: boolean; width?: number; top?: boolean }>(),
@@ -77,6 +79,8 @@ watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
+      // Left where the finger was if the last close was a drag (see onTouchEnd).
+      dragOffset.value = 0
       previouslyFocused = document.activeElement as HTMLElement | null
       nextTick(() => {
         if (!sheetRef.value) return
@@ -110,27 +114,55 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 // Swipe-down-to-dismiss on mobile — grabbable from the handle or the header,
 // mirroring native bottom-sheet behavior. Body content keeps scrolling
 // normally since the drag is only initiated from those two zones.
+//
+// The offset reaches the sheet as `--drag` (see .sheet's transform), not as
+// an inline transform: an inline style would beat `.modal-leave-to .sheet`,
+// so a drag that closes the sheet leaves the offset where the finger let go
+// and the leave transition carries on from there, with no jump back first.
+// It's reset on the next open instead.
 const dragOffset = ref(0)
 const dragging = ref(false)
 let startY = 0
+let samples: Sample[] = []
+let crossedThreshold = false
+let sheetHeight = 0
 const CLOSE_THRESHOLD = 90
 
 function onTouchStart(e: TouchEvent) {
   dragging.value = true
   startY = e.touches[0].clientY
+  samples = [{ pos: startY, time: e.timeStamp }]
+  crossedThreshold = false
+  sheetHeight = sheetRef.value?.offsetHeight ?? 0
   dragOffset.value = 0
 }
 function onTouchMove(e: TouchEvent) {
   if (!dragging.value) return
-  const delta = e.touches[0].clientY - startY
-  dragOffset.value = Math.max(0, delta)
+  const y = e.touches[0].clientY
+  pushSample(samples, { pos: y, time: e.timeStamp })
+  dragOffset.value = Math.max(0, y - startY)
+  if (!crossedThreshold && dragOffset.value >= CLOSE_THRESHOLD) {
+    crossedThreshold = true
+    haptic('tick')
+  }
 }
-function onTouchEnd() {
+function onTouchEnd(e: TouchEvent) {
   if (!dragging.value) return
   dragging.value = false
-  if (dragOffset.value > CLOSE_THRESHOLD) {
+  const touch = e.changedTouches[0]
+  if (touch) pushSample(samples, { pos: touch.clientY, time: e.timeStamp })
+  if (dragOffset.value > 0 && swipeCommit(dragOffset.value, releaseVelocity(samples), { distance: CLOSE_THRESHOLD }) > 0) {
     requestClose()
+    // A caller can refuse to close (the confirm dialog while its action runs): then spring back.
+    void nextTick(() => {
+      if (props.open) dragOffset.value = 0
+    })
+    return
   }
+  dragOffset.value = 0
+}
+function onTouchCancel() {
+  dragging.value = false
   dragOffset.value = 0
 }
 
@@ -150,9 +182,15 @@ function requestClose() {
 const sheetStyle = computed(() => {
   const style: Record<string, string> = {}
   if (props.width) style.maxWidth = `${props.width}px`
-  if (dragOffset.value) style.transform = `translateY(${dragOffset.value}px)`
+  if (dragOffset.value) style['--drag'] = `${dragOffset.value}px`
   return Object.keys(style).length ? style : undefined
 })
+
+// The backdrop's blur thins out as the sheet is pulled down, so the page
+// behind comes into focus the way it will once the sheet is gone.
+const backdropStyle = computed(() =>
+  dragOffset.value && sheetHeight ? { '--drag-progress': String(Math.min(1, dragOffset.value / sheetHeight)) } : undefined,
+)
 </script>
 
 <template>
@@ -161,7 +199,8 @@ const sheetStyle = computed(() => {
       <div
         v-if="open"
         class="backdrop"
-        :class="{ top }"
+        :class="{ top, dragging }"
+        :style="backdropStyle"
         :inert="!isTopmost"
         @mousedown.self="requestClose"
       >
@@ -180,7 +219,7 @@ const sheetStyle = computed(() => {
             @touchstart="onTouchStart"
             @touchmove="onTouchMove"
             @touchend="onTouchEnd"
-            @touchcancel="onTouchEnd"
+            @touchcancel="onTouchCancel"
           />
           <header
             v-if="title"
@@ -188,7 +227,7 @@ const sheetStyle = computed(() => {
             @touchstart="onTouchStart"
             @touchmove="onTouchMove"
             @touchend="onTouchEnd"
-            @touchcancel="onTouchEnd"
+            @touchcancel="onTouchCancel"
           >
             <h2 :id="titleId">{{ title }}</h2>
             <button class="icon-btn" :aria-label="t('common.close')" @click="requestClose">✕</button>
@@ -218,18 +257,24 @@ const sheetStyle = computed(() => {
   // browser needed the other form
   // (https://github.com/parcel-bundler/lightningcss/issues/695). Splitting
   // them into separate rules like this sidesteps the merge entirely.
-  -webkit-backdrop-filter: blur(3px);
+  // --drag-progress (0..1, set while the sheet is pulled down) thins the blur.
+  -webkit-backdrop-filter: blur(calc(3px * (1 - var(--drag-progress, 0))));
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 100;
-  @include transition();
+  @include transition((opacity, backdrop-filter, -webkit-backdrop-filter), var(--dur-base));
 }
 
 @supports (backdrop-filter: blur(1px)) {
   .backdrop {
-    backdrop-filter: blur(3px);
+    backdrop-filter: blur(calc(3px * (1 - var(--drag-progress, 0))));
   }
+}
+
+/* The blur follows the finger exactly while the sheet is dragged. */
+.backdrop.dragging {
+  transition: none;
 }
 
 /* `top` is for popups mounted once in App.vue (the confirm dialog, the
@@ -256,8 +301,14 @@ const sheetStyle = computed(() => {
 /* Desktop uses scale in/out instead of the mobile slide-up-from-bottom */
 .modal-enter-from .sheet,
 .modal-leave-to .sheet {
-  transform: scale(0);
+  transform: scale(0.96);
   opacity: 0;
+}
+
+/* Leaving is quicker than coming in, and accelerates away. */
+.modal-leave-active .sheet {
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-exit);
 }
 
 .sheet {
@@ -272,7 +323,10 @@ const sheetStyle = computed(() => {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   padding-top: 8px;
-  @include transition();
+  // --drag: how far the sheet is pulled down (see the drag handlers). Comes in
+  // and springs back on --ease-spring; the leave rule above shortens it.
+  transform: translateY(var(--drag, 0px));
+  transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-base) var(--ease-standard);
   touch-action: pan-y;
 }
 

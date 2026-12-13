@@ -4,66 +4,32 @@
   const props = defineProps<{ modelValue: string }>()
   const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
-  // Sorted as a continuous hue gradient (red -> orange -> yellow -> green ->
-  // teal -> blue -> indigo -> purple -> pink), with a few colors added to
-  // smooth out gaps in the spectrum (yellow, yellow-green, blue-violet).
-  // Muted/neutral tones (brown, grey, blue-grey) have no meaningful hue, so
-  // they're grouped separately at the end, ordered light to dark.
-  const SWATCHES = [
-    // Red
-    '#c62828',
-    '#d32f2f',
-    '#e34948',
-    '#ef5350',
-    // Orange
-    '#ff7043',
-    '#eb6834',
-    '#f57f17',
-    // Amber / yellow
-    '#eda100',
-    '#ffca28',
-    '#ffeb3b',
-    // Yellow-green / green
-    '#7cb342',
-    '#008300',
-    '#43a047',
-    '#66bb6a',
-    // Teal
-    '#1baf7a',
-    '#26a69a',
-    '#4db6ac',
-    '#00838f',
-    // Blue
-    '#42a5f5',
-    '#1976d2',
-    '#2a78d6',
-    '#5c6bc0',
-    // Indigo / purple
-    '#4a3aa7',
-    '#5e35b1',
-    '#7e57c2',
-    // Magenta / pink
-    '#9c27b0',
-    '#ab47bc',
-    '#c2185b',
-    '#ec407a',
-    '#f06292',
-    '#e87ba4',
-    // Brown
-    '#8d6e63',
-    '#795548',
-    '#6d4c41',
-    '#5d4037',
-    // Grey / blue-grey
-    '#bdbdbd',
-    '#9a9a9e',
-    '#8a8d91',
-    '#78909c',
-    '#616161',
-    '#455a64',
-    '#37474f',
-    '#212121',
+  // A designer palette (Tailwind CSS colors), laid out as a matrix: each
+  // column is a hue, going once around the color wheel (red -> orange ->
+  // amber -> lime -> green -> teal -> sky -> blue -> indigo -> purple ->
+  // fuchsia -> pink), and each row a shade, from the lightest that still
+  // carries the white glyph of IconCircle (400) down to 800.
+  const HUES: string[][] = [
+    ['#f87171', '#fb923c', '#fbbf24', '#a3e635', '#4ade80', '#2dd4bf', '#38bdf8', '#60a5fa', '#818cf8', '#c084fc', '#e879f9', '#f472b6'],
+    ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#22c55e', '#14b8a6', '#0ea5e9', '#3b82f6', '#6366f1', '#a855f7', '#d946ef', '#ec4899'],
+    ['#dc2626', '#ea580c', '#d97706', '#65a30d', '#16a34a', '#0d9488', '#0284c7', '#2563eb', '#4f46e5', '#9333ea', '#c026d3', '#db2777'],
+    ['#b91c1c', '#c2410c', '#b45309', '#4d7c0f', '#15803d', '#0f766e', '#0369a1', '#1d4ed8', '#4338ca', '#7e22ce', '#a21caf', '#be185d'],
+    ['#991b1b', '#9a3412', '#92400e', '#3f6212', '#166534', '#115e59', '#075985', '#1e40af', '#3730a3', '#6b21a8', '#86198f', '#9d174d'],
   ]
+
+  // Hueless tones in one row under the matrix, warm to cool, each light to
+  // dark: brown, grey, slate.
+  const NEUTRALS = [
+    '#a1887f', '#8d6e63', '#6d4c41', '#4e342e',
+    '#a3a3a3', '#737373', '#525252', '#262626',
+    '#94a3b8', '#64748b', '#475569', '#1e293b',
+  ]
+
+  const PALETTE = [HUES.flat(), NEUTRALS]
+
+  function isSelected(c: string) {
+    return c.toLowerCase() === props.modelValue?.toLowerCase()
+  }
 </script>
 
 <template>
@@ -77,14 +43,19 @@
       />
     </label>
     <div class="swatches scrollbar-none">
-      <button
-        v-for="c in SWATCHES"
-        :key="c"
-        class="swatch"
-        :style="{ background: c }"
-        :class="{ selected: c.toLowerCase() === props.modelValue?.toLowerCase() }"
-        @click="emit('update:modelValue', c)"
-      />
+      <div v-for="(group, i) in PALETTE" :key="i" class="swatch-grid">
+        <button
+          v-for="c in group"
+          :key="c"
+          type="button"
+          class="swatch"
+          :style="{ background: c }"
+          :class="{ selected: isSelected(c) }"
+          :aria-label="c"
+          :aria-pressed="isSelected(c)"
+          @click="emit('update:modelValue', c)"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -96,27 +67,44 @@
     gap: 12px;
   }
 
+  /* The hue matrix, then the neutrals row a little apart. Fills what a
+     fixed-height container leaves it (IconColorPickerModal's tab), scrolling
+     if that is ever too short; elsewhere (the tag form) it takes its natural
+     height. The padding leaves room for the selected swatch's ring. */
   .swatches {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
-    justify-items: center;
-    align-items: center;
-    gap: 10px;
-    height: 220px;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     @include overflow(y);
     padding: 4px;
   }
 
+  /* Twelve columns at any width: the swatches shrink with the sheet, so the
+     hues always line up as the palette's columns. */
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 6px;
+  }
+
   .swatch {
-    width: 30px;
-    height: 30px;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    border: none;
     border-radius: 50%;
-    border: 2px solid transparent;
     cursor: pointer;
+    @include transition(transform);
+
+    @include hover {
+      transform: scale(1.12);
+    }
   }
 
   .swatch.selected {
-    border-color: var(--text-primary);
+    box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-primary);
   }
 
   .custom {

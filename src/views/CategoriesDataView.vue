@@ -488,7 +488,7 @@
   .tile-move,
   .tile-enter-active,
   .tile-leave-active {
-    @include transition();
+    @include transition((transform, opacity), var(--dur-base));
   }
   .tile-enter-from,
   .tile-leave-to {

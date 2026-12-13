@@ -22,10 +22,15 @@ import { useTemplatesStore } from '../../stores/templates'
 import { useAuthStore } from '../../stores/auth'
 import { useProfilesStore } from '../../stores/profiles'
 import { useAllReceiptsStore } from '../../stores/allReceipts'
+import { usePeriodStore } from '../../stores/period'
+import { usePopupsStore } from '../../stores/popups'
+import { useToastsStore } from '../../stores/toasts'
 import { convertAmountOrNull } from '../../db/exchangeRates'
 import { advance, occurrenceId } from '../../db/recurring'
 import { atomically } from '../../db/sync'
 import { useLatestRun } from '../../composables/useLatestRun'
+import { useBudgetAlert } from '../../composables/useBudgetAlert'
+import { haptic } from '../../utils/haptics'
 import { dateFromKey, dateKey, dateKeyToTimestamp, endOfDay, formatMoney, fullDateLabel } from '../../utils/format'
 import { isValidAmount, roundMoney } from '../../utils/money'
 import { resolveAccountLabel } from '../../utils/accountLabel'
@@ -834,8 +839,10 @@ async function submit() {
   }
   saving.value = true
   saveError.value = ''
+  const before = transactions.all
+  let saved: Transaction | undefined
   try {
-    await save(form.amount)
+    saved = await save(form.amount)
     emit('saved')
   } catch (e) {
     console.error('[transaction-form] save failed', e)
@@ -843,9 +850,39 @@ async function submit() {
   } finally {
     saving.value = false
   }
+  if (saved) announceSaved(saved, before)
 }
 
-async function save(amount: number) {
+const popups = usePopupsStore()
+const toasts = useToastsStore()
+const period = usePeriodStore()
+const budgetAlert = useBudgetAlert()
+
+/**
+ * After a save: the Operations list finds the operation (see
+ * popups.markSaved), and a buzz confirms it, or warns when this save just
+ * took its category past the month's budget, which a toast then names.
+ */
+function announceSaved(saved: Transaction, before: readonly Transaction[]) {
+  popups.markSaved(saved.id, saved.date)
+  const overrun = budgetAlert.overrun(saved, before)
+  if (!overrun) {
+    haptic('success')
+    return
+  }
+  haptic('warning')
+  toasts.show({
+    text: t('budget.overToast', { name: overrun.category.name, amount: formatMoney(overrun.over, overrun.currency) }),
+    actionLabel: t('layout.nav.budget'),
+    onAction: () => {
+      period.set(overrun.year, overrun.month)
+      void router.push('/budget')
+    },
+  })
+}
+
+/** Writes the operation; resolves to it as saved. */
+async function save(amount: number): Promise<Transaction | undefined> {
   // The day picked, at the operation's own time of day when it's being
   // edited (now's for a new one) — see dateKeyToTimestamp.
   const when = dateKeyToTimestamp(form.date, props.transaction?.date ?? Date.now())
@@ -875,18 +912,17 @@ async function save(amount: number) {
   }
 
   if (isEdit.value && props.transaction) {
-    await transactions.update(props.transaction.id, payload)
-    return
+    return transactions.update(props.transaction.id, payload)
   }
   // The operation and what it moves along (the template it books, or the
   // one it starts) are written together or not at all.
-  await atomically(async () => {
+  return atomically(async () => {
     // receiptId only ever comes from a preset (new operation created from a
     // receipt-scan draft) — never spread into the shared `payload` above, so
     // editing an already-grouped transaction can't have it silently cleared.
     // A booked occurrence gets the id every device derives for it (see
     // occurrenceId), so booking it on two of them still makes one operation.
-    await transactions.add(
+    const added = await transactions.add(
       { ...payload, receiptId: props.presetReceiptId ?? null, templateId: props.occurrence?.templateId },
       props.occurrence ? { id: occurrenceId(props.occurrence.templateId, props.occurrence.date) } : undefined,
     )
@@ -916,6 +952,7 @@ async function save(amount: number) {
         active: true,
       })
     }
+    return added
   })
 }
 

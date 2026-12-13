@@ -250,12 +250,26 @@ export function formatMoneyApprox(
 /**
  * "1 lei = 9,2618 ₴" — what one unit of `from` came to in `to`, to four
  * decimals (a rate in whole cents would hide most of a bank's markup). The
- * currencies are shown the way formatMoney shows them.
+ * currencies are shown the way formatMoney shows them. `unit` quotes it per
+ * that many units of `from` instead ("1 000 ₫ = 1,6123 ₴", see rateUnit).
  */
-export function formatRate(rate: number, from: string, to: string): string {
+export function formatRate(rate: number, from: string, to: string, unit = 1): string {
   const locale = numberFormatLocale(numberFormatSetting.value)
   const number = cachedFormatter(`rate|${locale}`, () => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }))
-  return `1 ${currencyDisplayText(from)} = ${number.format(rate)} ${currencyDisplayText(to)}`
+  const units = cachedFormatter(`units|${locale}`, () => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }))
+  return `${units.format(unit)} ${currencyDisplayText(from)} = ${number.format(rate * unit)} ${currencyDisplayText(to)}`
+}
+
+/**
+ * How many units of a currency to quote `rate` per (1, 10, 100, …), so a
+ * small one keeps its digits within formatRate's four decimals: one dong is
+ * 0,0016 ₴ and one rupiah 0,00006 $, but 1 000 ₫ is 1,6123 ₴. The fewest
+ * that come to at least 1.
+ */
+export function rateUnit(rate: number): number {
+  let unit = 1
+  while (rate > 0 && rate * unit < 1 && unit < 1e9) unit *= 10
+  return unit
 }
 
 /** "+1,8 %" — a signed percentage difference, to one decimal. */
@@ -527,6 +541,13 @@ export function dayMonthShort(date: Date | number): string {
   const d = typeof date === 'number' ? new Date(date) : date
   const withYear = d.getFullYear() !== new Date().getFullYear()
   return dateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
+}
+
+/** "12 листопада" — dayMonthShort with the month in full, for a date in running text (a toast, an aria-label). */
+export function dayMonthLong(date: Date | number): string {
+  const d = typeof date === 'number' ? new Date(date) : date
+  const withYear = d.getFullYear() !== new Date().getFullYear()
+  return dateTimeFormat(intlLocale(), { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }).format(d)
 }
 
 export function startOfMonth(year: number, month: number): number {

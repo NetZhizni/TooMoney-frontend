@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../api/http', () => ({ default: { patch: vi.fn() } }))
 vi.mock('../../i18n/locale', async () => ({ locale: (await import('vue')).ref('uk'), BCP47: { uk: 'uk-UA' } }))
 
-const { previousPeriodRange } = await import('../period')
+const { previousPeriodRange, usePeriodStore } = await import('../period')
+const { createPinia, setActivePinia } = await import('pinia')
 
 const at = (y: number, m: number, d: number, h = 0, min = 0, s = 0, ms = 0) => new Date(y, m, d, h, min, s, ms).getTime()
 
@@ -56,5 +57,67 @@ describe('previousPeriodRange', () => {
 
   it('all: nothing precedes it', () => {
     expect(previousPeriodRange('all', 2026, 0, 0)).toBeNull()
+  })
+})
+
+describe('goToDate / directionTo', () => {
+  const store = (granularity: 'day' | 'week' | 'month' | 'year' | 'all', anchor = at(2026, 9, 14)) => {
+    setActivePinia(createPinia())
+    const period = usePeriodStore()
+    period.setGranularity(granularity)
+    if (granularity === 'day') period.setDay(anchor)
+    else if (granularity === 'week') period.setWeek(anchor)
+    else if (granularity === 'month') period.set(2026, 9)
+    else if (granularity === 'year') period.setYear(2026)
+    return period
+  }
+
+  it('day: moves to the day of the date, either way', () => {
+    const period = store('day')
+    expect(period.directionTo(at(2026, 9, 14, 18))).toBeNull()
+    expect(period.directionTo(at(2026, 9, 13, 23, 59))).toBe('prev')
+    expect(period.directionTo(at(2026, 9, 15))).toBe('next')
+    period.goToDate(at(2026, 9, 3, 12))
+    expect(period.granularity).toBe('day')
+    expect(period.start).toBe(at(2026, 9, 3))
+    expect(period.end).toBe(at(2026, 9, 3, 23, 59, 59, 999))
+  })
+
+  it('week: moves to the Mon–Sun week of the date', () => {
+    const period = store('week') // Wed 14 Oct 2026 → 12–18 Oct
+    expect(period.directionTo(at(2026, 9, 12))).toBeNull()
+    expect(period.directionTo(at(2026, 9, 18, 23))).toBeNull()
+    expect(period.directionTo(at(2026, 9, 11, 23))).toBe('prev')
+    expect(period.directionTo(at(2026, 9, 19))).toBe('next')
+    period.goToDate(at(2026, 9, 22))
+    expect(period.granularity).toBe('week')
+    expect(period.start).toBe(at(2026, 9, 19))
+  })
+
+  it('month: moves to the month of the date, across a year boundary', () => {
+    const period = store('month')
+    expect(period.directionTo(at(2026, 9, 31, 22))).toBeNull()
+    expect(period.directionTo(at(2026, 8, 30))).toBe('prev')
+    expect(period.directionTo(at(2026, 10, 1))).toBe('next')
+    period.goToDate(at(2027, 0, 5))
+    expect(period.granularity).toBe('month')
+    expect([period.year, period.month]).toEqual([2027, 0])
+  })
+
+  it('year: moves to the year of the date', () => {
+    const period = store('year')
+    expect(period.directionTo(at(2026, 0, 1))).toBeNull()
+    expect(period.directionTo(at(2025, 11, 31))).toBe('prev')
+    expect(period.directionTo(at(2027, 0, 1))).toBe('next')
+    period.goToDate(at(2024, 5, 1))
+    expect(period.granularity).toBe('year')
+    expect(period.year).toBe(2024)
+  })
+
+  it('all: every date is already shown', () => {
+    const period = store('all')
+    expect(period.directionTo(at(1990, 0, 1))).toBeNull()
+    period.goToDate(at(1990, 0, 1))
+    expect(period.granularity).toBe('all')
   })
 })

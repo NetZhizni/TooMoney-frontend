@@ -482,9 +482,11 @@ function openTagOperations(tagId: string) {
          .list does (gap: 10px) — the panel div itself has no such gap, so
          without this its children would stack flush against each other. -->
     <div class="panel-stack">
+      <!-- The charts are not keyed on the period: paging through periods hands
+           the same ECharts instance new data, instead of disposing it and
+           building a new one (canvas and all) on every slide. -->
       <div v-if="periodBars.length" class="card">
         <ExpenseIncomeChart
-          :key="`bars-${period.granularity}-${period.start}`"
           :kind="kind"
           :bars="periodBars"
           :currency="displayCurrency.code"
@@ -521,19 +523,30 @@ function openTagOperations(tagId: string) {
         <h3 class="section-title">
           {{ t('overview.categoriesTitle', { type: t(kind === 'income' ? 'overview.income' : 'overview.expenses') }) }}
         </h3>
-        <CategoryDonutChart
-          :key="`donut-${period.granularity}-${period.start}`"
-          :segments="activeRanking"
+        <CategoryDonutChart :segments="activeRanking" :currency="displayCurrency.code" />
+        <!-- Keyed on the period, unlike the charts: a new period's rows come in
+             with the page's own slide, while patching them in place would have
+             the list's TransitionGroup measure every row before and after (forced
+             layouts) right as that slide starts. -->
+        <CategoryRankList
+          :key="`rank-${period.granularity}-${period.start}`"
+          :rows="activeRanking"
+          :total="activeTotal"
           :currency="displayCurrency.code"
+          @select="openCategoryDetail"
         />
-        <CategoryRankList :rows="activeRanking" :total="activeTotal" :currency="displayCurrency.code" @select="openCategoryDetail" />
       </div>
 
       <div v-if="activeTagRanking.length" class="card">
         <h3 class="section-title">
           {{ t('overview.tagsTitle', { type: t(kind === 'income' ? 'overview.income' : 'overview.expenses') }) }}
         </h3>
-        <CategoryRankList :rows="activeTagRanking" :currency="displayCurrency.code" @select="openTagOperations" />
+        <CategoryRankList
+          :key="`tags-${period.granularity}-${period.start}`"
+          :rows="activeTagRanking"
+          :currency="displayCurrency.code"
+          @select="openTagOperations"
+        />
       </div>
     </div>
   </Segmented>
@@ -614,7 +627,6 @@ function openTagOperations(tagId: string) {
   border-radius: var(--radius-md);
   padding: 16px;
   box-shadow: var(--shadow-sm);
-  @include transition();
 }
 
 .balance-text {
@@ -668,7 +680,7 @@ function openTagOperations(tagId: string) {
   color: var(--text-primary);
   background: conic-gradient(var(--income) calc(var(--pct) * 1%), var(--surface-2) 0);
   position: relative;
-  @include transition();
+  @include transition(--pct, var(--dur-emphasis));
 }
 
 .savings-ring::after {

@@ -189,7 +189,7 @@ select.field-row-value {
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
-  @include transition();
+  @include transition((background-color, color));
 }
 
 .segmented button.active {

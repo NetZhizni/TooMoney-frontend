@@ -7,7 +7,7 @@ look. Read it before you add or restyle any UI.
 
 - **Source of truth for values:** `src/styles/_tokens.scss`. This document explains them; it never overrides them.
 - **Shared UI primitives:** `src/styles/_base.scss`, `_buttons.scss`, `_forms.scss`, `_content.scss`, `_auth.scss` (global, imported once through `style.scss`).
-- **Enforced by:** `src/styles/__tests__/designTokens.test.ts`, part of `npm test`. It fails on a raw px font size, an off-scale spacing value, a radius outside the tokens, a hard-coded hex or rgb color, or an `IconCircle` size outside the icon scale.
+- **Enforced by:** `src/styles/__tests__/designTokens.test.ts`, part of `npm test`. It fails on a raw px font size, an off-scale spacing value, a radius outside the tokens, a hard-coded hex or rgb color, an `IconCircle` size outside the icon scale, a `transition: all`, or a transition or animation timed in raw seconds instead of the motion tokens.
 
 The format follows the DESIGN.md convention from
 [Awesome Design MD](https://github.com/VoltAgent/awesome-design-md): theme, colors,
@@ -207,6 +207,9 @@ templates all use the same row:
 - **Container (local):** `display: flex; gap: 12px; padding: 10px 12px`, `--radius-md`. On the page, use `--surface` + `--shadow-sm`. Inside a sheet, use `--surface-2` with no shadow. Rows are 6px apart.
 - **Amount color:** add `expense` / `income` / `transfer` to `.row-amount`.
 - **Badges on the icon:** `.owner-badge` (the family member's avatar, bottom-left, 18px) and `.pending-badge` (16px clock, "not synced yet", bottom-right). The badge ring follows `--badge-ring`.
+- **Long press** (a right-click with a mouse) on an operation row opens its actions in an `OptionListModal` (edit, duplicate, receipt, select, delete), through `composables/useLongPress.ts`. Each action has the same icon as its button at the bottom of the transaction form, and "Delete" is a `danger` option. The row lifts while its menu is open (`.row--lifted`: `scale(1.02)` and `--shadow-md`). Not a sideways swipe on a row: that gesture pages the period.
+- **Just saved:** after the transaction form saves, the Operations list scrolls to the row and washes it once with `--accent-soft` (`.row--flash`, fading out over twice `--dur-emphasis`).
+- **Search results** don't open the form: a tap closes search and shows the operation in the Operations list (its period, filters reset if they hide it, scrolled to the middle, the same `.row--flash`). The query stays for the next open, where the result shown last has a 1px `--accent-line` inset outline (`.row--last`).
 - **Nested rows** (receipt lines, recurring templates inside a card, receipt-operation picker) go in a `.compact-rows` container. They use a 36px icon, `--fs-body` title and amount, a `--surface-2` fill and `--radius-sm`.
 
 ### Option rows (pickers)
@@ -214,6 +217,7 @@ templates all use the same row:
 - `.option-row`: one choice in a picker sheet (currency, language, account, profile, generic options). `min-height: 44px`, padding 8px, gap 10px, `--radius-sm`, hover `--surface-2`.
 - `.option-row.selected`: `--accent-soft` fill **plus** a trailing 18px accent check icon. Exception: a row that ends in an amount (the "View as" switcher) uses the fill alone, so the selected row's amount stays in line with the others.
 - `.option-label` (`--fs-body` 600, one line) and `.option-sub` (`--fs-caption`, muted). An icon in an option row is 36px; a flag is 28px.
+- An action menu (`OptionListModal` options with `icon`) instead leads each row with a plain 20px glyph in `--text-secondary`, the same size as the form's footer action icons. A destructive option (`danger: true`) puts its icon and label in `--expense`, with no confirm, since it ends in an "Undo" toast.
 - Group options under a `.group-label` eyebrow.
 
 ### Tiles
@@ -230,12 +234,16 @@ templates all use the same row:
 - **On phones and touch devices** (≤768px or coarse pointer) it is a bottom sheet with only the top corners rounded. On desktop it is a centered dialog.
 - **Detail sheet** (account or category): a `.detail-top` stack (16px gap) of `.detail-head` (64px icon, `.detail-name` and `.detail-amount` in headline 700, `.detail-meta` caption) and a `.btn-stack` holding a `.btn-row` with one primary and one secondary action and the `.btn-block` "Edit…"; then `.sheet-section` blocks (each 20px above, with a hairline and a `.section-title`).
 - An edit form ends with `.btn-primary.btn-block` submit, then the `.danger-zone` (hairline, archive and delete).
+- **Dragging a bottom sheet down** moves it with the finger (`--drag`) and thins the backdrop blur as it goes. It closes past 90px or on a quick downward flick (`utils/gesture.ts`), with a haptic tick at the threshold; otherwise it springs back.
 
 ### Feedback
 
 - `.empty`: inline "nothing here" inside a list, picker or chart (`--fs-footnote`, muted, centered).
 - `.empty-state`: a whole screen with no data. The message (`--fs-body`) is centered 40px below the top, optionally followed by a button.
 - `.toast`: a floating notice centered on screen, `--surface`, `--radius-lg`, `--shadow-md`, with `.toast-text` and `.toast-actions` (ghost + primary). The update toast sits at the bottom; the sync-issue toast sits at the top.
+- `.toast-stack`: the bottom toasts' column (above the bottom nav on phones), so the update toast and the action toast never overlap.
+- **Action toast** (`ActionToast.vue`, driven by `stores/toasts.ts`): one short notice at a time, a new one replaces it, with at most one `.btn-primary` action and a thin bar running down its time. Used for "Undo" after deleting an operation (the delete waits out the toast, `UNDO_MS`), "Go to" for an operation saved in another period, and an over-budget warning. Deleting an account, a category or a receipt still asks first in `ConfirmDialog`.
+- **Haptics** (`utils/haptics.ts`): `tick` at a gesture's threshold (long press, sheet drag, period swipe), `success` on save, `warning` on delete or going over a budget. Where the browser can vibrate (not iOS), Settings has an on/off switch for it.
 - `.spinner`: 28px accent ring (34px when it is the only content).
 
 ### Setup flow (`.auth-*`, `_auth.scss`)
@@ -306,6 +314,16 @@ A category or account icon is a filled circle (accounts: a square with
 `--radius-xs`) in the item's color at 80%, with a white glyph at about 46% of its
 size. Glyphs inside buttons are 16–20px; header action glyphs are 22–26px.
 
+A category with a budget shows its spending as a fill rising in the circle
+(`BudgetFillIcon`). The fill springs to each new level (`transform`, never
+`height`) and pours in from empty when the icon appears; it never turns red and
+never waves on its own. On the Budget page, while the period shown includes
+today, a 2px `--on-accent` line at 70% opacity marks the **pace**: the level
+spending would be at if it kept step with the days gone by (`utils/budgetPace.ts`).
+An expense category more than 5 points ahead of it, still within its budget,
+says "Ahead of plan" under its name in `--expense`. Past and future periods
+have no pace line.
+
 ---
 
 ## 6. Depth and elevation
@@ -326,7 +344,32 @@ the surface steps (`--page-bg` → `--surface` → `--surface-2`).
 
 ---
 
-## 7. Money display
+## 7. Motion
+
+Motion explains a change (where a sheet came from, which way the period went,
+which row was just saved). It never decorates. Every timing comes from these
+tokens:
+
+| Token | Value | Used for |
+|---|---|---|
+| `--dur-fast` | 0.16s | Press feedback, color changes, exits, the period sliding out |
+| `--dur-base` | 0.22s | Most enters: toasts, list rows, segmented panels, the period sliding in |
+| `--dur-slow` | 0.32s | A sheet coming up, a dragged sheet or period springing back |
+| `--dur-emphasis` | 0.5s | Numbers counting to a new value, a budget fill, the just-saved wash (×2) |
+| `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | Default: things arriving and settling |
+| `--ease-exit` | `cubic-bezier(0.3, 0, 1, 1)` | Things leaving: accelerates away |
+| `--ease-spring` | `linear(…)` with a slight overshoot, `--ease-standard` where `linear()` isn't supported | A sheet coming up, toasts, the budget fill, anything let go by a finger |
+
+- **Enters** use `--ease-standard` or `--ease-spring`. **Exits** are shorter (`--dur-fast` or `--dur-base`) and use `--ease-exit`.
+- **Animate `transform` and `opacity` only**, plus colors on hover and selection. The few exceptions are layout that can't be a transform: a category rank's unfolding sub-rows (`grid-template-rows`), progress widths, the savings ring's `--pct`.
+- Name the properties: `@include transition((transform, opacity), var(--dur-base))`. The mixin has no default property, and `transition: all` fails the guard test.
+- A JS timer waiting on a CSS transition takes its duration from `utils/motion.ts` (`DUR_FAST_MS` …), which a test keeps equal to the tokens. A JS animation (`useCountUp`, ECharts) checks `prefersReducedMotion()`.
+- **Gestures follow the finger:** a dragged sheet or period moves with it (rubber-banded where there is nowhere to go), commits past a distance or on a quick flick (`utils/gesture.ts`), and springs back otherwise.
+- **Reduced motion** (`prefers-reduced-motion: reduce`): every duration drops to 0.01ms, so movement disappears while the change itself still happens (sheets, pages and periods switch at once, numbers jump to their value). The `.spinner` keeps turning, since it shows that something is still loading.
+
+---
+
+## 8. Money display
 
 - Always format through `formatMoney` (`utils/format.ts`), which respects per-account and per-category `currencyDisplay`. It joins number and symbol with no-break spaces, so an amount never wraps.
 - Amounts are weight 700 and right-aligned in rows. In a cross-currency operation, the second amount sits underneath as `.row-amount-secondary` (caption, 75% opacity).
@@ -336,7 +379,7 @@ the surface steps (`--page-bg` → `--surface` → `--surface-2`).
 
 ---
 
-## 8. Do's and don'ts
+## 9. Do's and don'ts
 
 **Do**
 
@@ -359,7 +402,7 @@ the surface steps (`--page-bg` → `--surface` → `--surface-2`).
 
 ---
 
-## 9. Responsive behavior
+## 10. Responsive behavior
 
 Breakpoint mixins (`src/styles/_mixins.scss`, auto-injected into every SFC
 `<style lang="scss">`): `desktop()` ≤1280px, `laptop()` ≤1024px, `tablet()` ≤768px,
@@ -378,7 +421,7 @@ Breakpoint mixins (`src/styles/_mixins.scss`, auto-injected into every SFC
 
 ---
 
-## 10. Agent prompt guide
+## 11. Agent prompt guide
 
 ### Quick reference
 
@@ -392,6 +435,7 @@ Spacing    0 2 4 6 8 10 12 14 16 20 24 28 32 40 48 56 64
 Radius     8 xs · 10 sm · 16 md · 22 lg · pill · 50%
 Icons      24 chip · 36 compact · 44 row · 52 tile · 64 header · 72 form · 88 picker
 Shadow     sm = resting on page · md = floating
+Motion     fast 0.16s · base 0.22s · slow 0.32s · emphasis 0.5s · ease standard / exit / spring
 ```
 
 ### Checklist before finishing any UI change
@@ -401,7 +445,8 @@ Shadow     sm = resting on page · md = floating
 3. Existing primitives are reused: `.btn*`, `.input`, `.hint`, `.chip`, `.card`, row classes, `.option-row`, `.empty`, `.metric`, `.toast`.
 4. The change works in light and dark, at 380px wide and on desktop.
 5. Every touch target is at least 44px.
-6. `npm test` passes, including `designTokens.test.ts`.
+6. Motion uses the tokens and names its properties (see section 7), enters and exits follow the easing rules, and the change still works with reduced motion turned on.
+7. `npm test` passes, including `designTokens.test.ts`.
 
 ### Example prompts
 

@@ -118,7 +118,7 @@ watch(activeIndex, (idx, prevIdx) => {
   border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-  @include transition();
+  @include transition((transform, width), var(--dur-base));
 }
 
 .segmented-control-btn {
@@ -139,7 +139,7 @@ watch(activeIndex, (idx, prevIdx) => {
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
-  @include transition();
+  @include transition(color);
 }
 
 .segmented-control-btn.active {
@@ -156,7 +156,7 @@ watch(activeIndex, (idx, prevIdx) => {
 }
 
 .segmented-control-panel {
-  @include transition();
+  @include transition((transform, opacity));
 }
 
 .segmented-panel-slide-next-enter-from,

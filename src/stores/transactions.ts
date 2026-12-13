@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { toRaw } from 'vue'
+import { computed, shallowRef, toRaw, watch } from 'vue'
 import { db } from '../db/schema'
 import { useSyncedCollection } from '../db/useSyncedCollection'
 import { newId } from '../utils/id'
+import { createDeferredCommit } from '../utils/deferredCommit'
 import { useAuthStore } from './auth'
 import { useViewAsStore } from './viewAs'
 import { assertWritable } from './guards'
@@ -20,6 +21,9 @@ import type { Transaction } from '../types/models'
 export type NewTransactionInput = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'ownerId' | 'participantIds'> & {
   toOwnerId?: string
 }
+
+/** How long a deleted operation can still be brought back (removeWithUndo), and its toast stays up. */
+export const UNDO_MS = 5000
 
 export const useTransactionsStore = defineStore('transactions', () => {
   const authStore = useAuthStore()
@@ -61,7 +65,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
     return tx
   }
 
-  async function update(id: string, patch: Partial<Transaction> & { toOwnerId?: string }): Promise<void> {
+  async function update(id: string, patch: Partial<Transaction> & { toOwnerId?: string }): Promise<Transaction | undefined> {
     assertWritable()
     const current = collection.all.value.find((t) => t.id === id)
     if (!current) return
@@ -75,6 +79,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
       updated.participantIds = participantsFor(authStore.uid!, toOwnerId)
     }
     await collection.put(updated)
+    return updated
   }
 
   /** Anyone in `participantIds` can delete — removing a transfer removes it for both sides. */
@@ -83,23 +88,92 @@ export const useTransactionsStore = defineStore('transactions', () => {
     await collection.removeLocal(id)
   }
 
+  // ---------- Delete with "Undo" ----------
+  // The server treats a delete as final (it tombstones the row, and an upsert
+  // of a tombstoned id is refused), so "Undo" can't mean re-creating the row
+  // after it went out. Instead the row is only hidden for UNDO_MS, and really
+  // deleted (and queued) once that window closes.
+  //
+  // Shallow, replaced with a new Set on every change, like `all`.
+  const hidden = shallowRef<ReadonlySet<string>>(new Set())
+  function setHidden(update: (ids: Set<string>) => void) {
+    const next = new Set(hidden.value)
+    update(next)
+    hidden.value = next
+  }
+
+  // A committed id stays hidden until the liveQuery drops the row, so it never flashes back for a frame.
+  const committed = new Set<string>()
+  // No assertWritable() here: the right was checked by removeWithUndo, and the
+  // delete goes to the queue of whoever made it (`ownerId`), so switching
+  // "View as" or signing out inside the window doesn't break or misfile it.
+  const removals = createDeferredCommit<{ id: string; ownerId: string | null }>(async ({ id, ownerId }) => {
+    committed.add(id)
+    try {
+      await collection.removeLocal(id, ownerId)
+    } catch (error) {
+      console.error('[transactions] deferred delete failed', error)
+      committed.delete(id)
+      setHidden((ids) => ids.delete(id))
+    }
+  }, UNDO_MS)
+
+  watch(collection.all, (rows) => {
+    if (!committed.size) return
+    const present = new Set(rows.map((r) => r.id))
+    for (const id of [...committed]) {
+      if (!present.has(id)) {
+        committed.delete(id)
+        setHidden((ids) => ids.delete(id))
+      }
+    }
+  })
+
+  // The same array as the collection's while nothing is hidden, so nothing re-renders for it.
+  const all = computed(() => (hidden.value.size ? collection.all.value.filter((t) => !hidden.value.has(t.id)) : collection.all.value))
+
+  /** Deletes now as far as the UI goes; the real delete follows UNDO_MS later unless undoRemove comes first. */
+  function removeWithUndo(id: string) {
+    assertWritable()
+    setHidden((ids) => ids.add(id))
+    removals.schedule(id, { id, ownerId: authStore.uid })
+  }
+
+  /** Brings back an operation removeWithUndo hid. False when its window already closed. */
+  function undoRemove(id: string): boolean {
+    if (!removals.cancel(id)) return false
+    setHidden((ids) => ids.delete(id))
+    return true
+  }
+
+  function reset() {
+    collection.reset()
+    // Whatever is still pending was flushed first (App.vue's resetAllStores); what's left is stale.
+    committed.clear()
+    hidden.value = new Set()
+  }
+
   function forAccount(accountId: string): Transaction[] {
-    return collection.all.value.filter((t) => t.accountId === accountId || t.toAccountId === accountId)
+    return all.value.filter((t) => t.accountId === accountId || t.toAccountId === accountId)
   }
 
   function forPeriod(start: number, end: number): Transaction[] {
-    return collection.all.value.filter((t) => t.date >= start && t.date <= end)
+    return all.value.filter((t) => t.date >= start && t.date <= end)
   }
 
   return {
-    all: collection.all,
+    all,
+    hiddenIds: hidden,
     loaded: collection.loaded,
     load,
-    reset: collection.reset,
+    reset,
     isPending: collection.isPending,
     add,
     update,
     remove,
+    removeWithUndo,
+    undoRemove,
+    flushRemovals: removals.flushAll,
     forAccount,
     forPeriod,
   }

@@ -245,6 +245,31 @@ export const usePeriodStore = defineStore('period', () => {
     }
   }
 
+  /**
+   * Show the period of the current granularity that contains `ts` (the day,
+   * week, month or year it falls in); 'all' already contains it. Used to jump
+   * to a just-saved operation dated outside the period on screen.
+   */
+  function goToDate(ts: number) {
+    const d = new Date(ts)
+    if (granularity.value === 'day') setDay(ts)
+    else if (granularity.value === 'week') setWeek(ts)
+    else if (granularity.value === 'month') set(d.getFullYear(), d.getMonth())
+    else if (granularity.value === 'year') setYear(d.getFullYear())
+  }
+
+  /**
+   * Which way `goToDate(ts)` would move the period: 'prev' when `ts` is before
+   * the period shown, 'next' when after, `null` when it is already inside it
+   * (always for 'all'). Pure, like directionToToday.
+   */
+  function directionTo(ts: number): 'next' | 'prev' | null {
+    if (granularity.value === 'all') return null
+    if (ts < start.value) return 'prev'
+    if (ts > end.value) return 'next'
+    return null
+  }
+
   return {
     year,
     month,
@@ -263,5 +288,7 @@ export const usePeriodStore = defineStore('period', () => {
     isCurrentPeriod,
     goToToday,
     directionToToday,
+    goToDate,
+    directionTo,
   }
 })

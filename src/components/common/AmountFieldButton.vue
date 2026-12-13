@@ -85,7 +85,7 @@ const open = ref(false)
   color: var(--text-primary);
   cursor: pointer;
   text-align: left;
-  @include transition();
+  @include transition((transform, border-color));
 }
 
 .amount-field-btn:active {

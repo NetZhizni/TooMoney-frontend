@@ -76,14 +76,15 @@ $breakpoint_mobile: 480px;
   text-overflow: ellipsis;
 }
 
-/**
- * Мiксін для додавання переходу до елементів. 
- * При його використанні, елемент отримує перехід по вказаним властивостям за заданим часовим інтервалом.
- * Наприклад, можна використати @include transition(background-color, 0.2s, ease-in-out);
- * для додавання переходу кольору фону за 0.15 секунди з використанням ease-in-out.
- */
-@mixin transition($property: all, $duration: 0.15s, $timingFunction: ease-in-out) {
-  transition: $property $duration $timingFunction;
+/// Transition on named properties only, timed by the motion tokens (DESIGN.md, "Motion"):
+///   @include transition((transform, opacity));
+///   @include transition(background-color, var(--dur-base));
+/// `$property` is required on purpose: `all` animates whatever happens to change
+/// (layout included) and hides what the element is really meant to animate.
+@mixin transition($property, $duration: var(--dur-fast), $timingFunction: var(--ease-standard)) {
+  transition-property: $property;
+  transition-duration: $duration;
+  transition-timing-function: $timingFunction;
 }
 
 /**

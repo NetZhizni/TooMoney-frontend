@@ -9,6 +9,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useProfilesStore } from '../../stores/profiles'
 import { useViewAsStore } from '../../stores/viewAs'
 import { useSettingsStore } from '../../stores/settings'
+import { useTransactionsStore } from '../../stores/transactions'
 import { computeAccountBalance } from '../../stores/accounts'
 import { convertLatestOrNull, ratesRevision } from '../../db/exchangeRates'
 import { useLatestRun } from '../../composables/useLatestRun'
@@ -110,9 +111,18 @@ const computing = ref(false)
 // recalculating/flickering on their own.
 const computeGuard = useLatestRun()
 
+// An operation just deleted is only hidden for a few seconds (its "Undo"
+// window, see transactions.removeWithUndo) before it leaves the table: the
+// totals must not count it meanwhile.
+const transactionsStore = useTransactionsStore()
+const visibleTransactions = computed(() => {
+  const hidden = transactionsStore.hiddenIds
+  return hidden.size ? allTransactions.value.filter((tx) => !hidden.has(tx.id)) : allTransactions.value
+})
+
 watch(
   // ratesRevision: recompute once today's rates replace the stored day convertLatest started with.
-  [allAccounts, allTransactions, () => settings.baseCurrency, () => profiles.all, ratesRevision],
+  [allAccounts, visibleTransactions, () => settings.baseCurrency, () => profiles.all, ratesRevision],
   async () => {
     if (!accountsLoaded.value || !transactionsLoaded.value) return
     const run = computeGuard.start()
@@ -132,7 +142,7 @@ watch(
     for (const [uid, accts] of byOwner) {
       let sum = 0
       for (const account of accts) {
-        const related = allTransactions.value.filter(
+        const related = visibleTransactions.value.filter(
           (t) => t.accountId === account.id || t.toAccountId === account.id,
         )
         const native = computeAccountBalance(account, related)
@@ -326,7 +336,7 @@ function sharePct(uid: string): number {
   font-size: var(--fs-body);
   font-weight: 700;
   flex-shrink: 0;
-  @include transition();
+  @include transition((opacity, color));
 }
 
 .amount.negative {
@@ -348,7 +358,7 @@ function sharePct(uid: string): number {
   display: block;
   height: 100%;
   border-radius: var(--radius-pill);
-  @include transition();
+  @include transition(width, var(--dur-base));
 }
 </style>
 

@@ -122,3 +122,27 @@ textarea {
     transform: rotate(360deg);
   }
 }
+
+/* ---------- Reduced motion ----------
+   The OS asked for less motion: every transition and animation finishes at
+   once, so state still changes (a sheet is open, a period is switched) but
+   nothing travels. 0.01ms rather than `none`, so Vue's <Transition> still
+   gets its transitionend and finishes normally. The spinner keeps turning:
+   it says "busy", it isn't decoration. JS-driven motion asks
+   utils/motion.ts's prefersReducedMotion(). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-slow: 0.01ms;
+    --dur-emphasis: 0.01ms;
+  }
+  *:not(.spinner),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

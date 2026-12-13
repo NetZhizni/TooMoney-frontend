@@ -18,7 +18,7 @@
   line-height: 1.25;
   text-align: center;
   cursor: pointer;
-  @include transition();
+  @include transition((transform, background-color, color, opacity));
 }
 .btn:active {
   transform: scale(var(--press-scale));
@@ -86,7 +86,7 @@
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
-  @include transition();
+  @include transition((transform, background-color));
 }
 .icon-btn:active {
   transform: scale(var(--press-scale));
@@ -129,7 +129,7 @@
   color: var(--on-accent);
   box-shadow: var(--shadow-md);
   cursor: pointer;
-  @include transition();
+  @include transition(transform);
 }
 .fab:active {
   transform: scale(0.9);
@@ -153,7 +153,7 @@
 .option-row,
 .quick-btn,
 .chip {
-  @include transition();
+  @include transition((transform, background-color, border-color, color));
 }
 .tile:active,
 .row:active,

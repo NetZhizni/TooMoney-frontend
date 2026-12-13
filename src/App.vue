@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { nextTick, ref, watch, watchEffect } from 'vue'
+  import { ref, watch, watchEffect } from 'vue'
   import TopHeader from './components/layout/TopHeader.vue'
   import BottomNav from './components/layout/BottomNav.vue'
   import SideNav from './components/layout/SideNav.vue'
@@ -10,6 +10,7 @@
   import LanguageOnboardingView from './views/LanguageOnboardingView.vue'
   import BaseCurrencyOnboardingView from './views/BaseCurrencyOnboardingView.vue'
   import UpdateToast from './components/common/UpdateToast.vue'
+  import ActionToast from './components/common/ActionToast.vue'
   import SyncIssuesToast from './components/layout/SyncIssuesToast.vue'
   import TransactionFormModal from './components/transactions/TransactionFormModal.vue'
   import ReceiptEditModal from './components/transactions/ReceiptEditModal.vue'
@@ -36,6 +37,7 @@
   import { useReceiptsStore } from './stores/receipts'
   import { usePopupsStore } from './stores/popups'
   import { pageTransitionName } from './composables/usePageTransition'
+  import { useTransactionActions } from './composables/useTransactionActions'
   import type { TransactionDuplicatePreset } from './utils/transactionDuplicate'
   import { t, hasChosenLocale } from './i18n'
   import { hasChosenBaseCurrency } from './utils/baseCurrencyChoice'
@@ -63,26 +65,18 @@
   // Categories, Operations, Search) — mounted once here, permanently, and
   // driven by the popups store instead of a per-page `v-if`, so opening either
   // from any page reuses the same Modal instance and its `<Transition>` plays
-  // correctly on every open/close (see Modal.vue's `open` prop).
-  // Closing one Modal and opening another synchronously (same tick) coalesces
-  // both into a single Vue flush and can crash the patcher — see
-  // OperationsDataView.vue's onReceiptPicked for the observed repro. Awaiting
-  // nextTick lets the first modal's close fully flush before the next opens.
-  async function handleTransactionDeleteRequest() {
+  // correctly on every open/close (see Modal.vue's `open` prop). What the
+  // form's own buttons do lives in useTransactionActions, shared with the
+  // long-press menu on an operation row.
+  const transactionActions = useTransactionActions()
+
+  // Deleting from the form: gone at once, with "Undo" in a toast instead of
+  // a "delete?" dialog first (see transactions.removeWithUndo).
+  function handleTransactionDeleteRequest() {
     const tx = popups.transactionForm.transaction
     if (!tx) return
     popups.closeTransactionForm()
-    await nextTick()
-    popups.confirmDialog({
-      title: t('common.deleteTransactionTitle'),
-      message: t('common.deleteTransactionMessage'),
-      confirmLabel: t('common.delete'),
-      danger: true,
-      onConfirm: async () => {
-        await transactions.remove(tx.id)
-        popups.closeConfirm()
-      },
-    })
+    transactionActions.remove(tx)
   }
 
   // "Add to receipt" from the transaction form — if it's already part of a
@@ -90,27 +84,23 @@
   // open that one for editing; otherwise start a new one, seeded with this
   // transaction (ReceiptEditModal.vue only actually creates the receipt row
   // once "Save" is pressed).
-  async function handleAddToReceiptRequest() {
+  function handleAddToReceiptRequest() {
     const tx = popups.transactionForm.transaction
     if (!tx) return
-    popups.closeTransactionForm()
-    await nextTick()
-    popups.openReceiptEdit(tx.receiptId ? { receiptId: tx.receiptId } : { seedTransaction: tx })
+    void transactionActions.afterClose(popups.closeTransactionForm, () => transactionActions.addToReceipt(tx))
   }
 
   // "Дублювати" from the transaction form — instead of writing a copy
   // straight to the DB, reopen this same shared form as a fresh, unsaved
   // operation prefilled from the one just closed, so the user can still
   // adjust the date/amount/category/account before it's actually saved (see
-  // TransactionFormModal.vue's duplicateRequested). Closing then reopening
-  // needs the same nextTick gap as above — `transactionForm.open` would
-  // otherwise flip false→true within one Vue flush and the modal's own
+  // TransactionFormModal.vue's duplicateRequested). `afterClose` matters
+  // here twice over: `transactionForm.open` would otherwise flip
+  // false→true within one Vue flush and the modal's own
   // `watch(() => props.open, …)` (which is what rebuilds its form from the
   // new presets) would never see it change.
-  async function handleDuplicateRequest(preset: TransactionDuplicatePreset) {
-    popups.closeTransactionForm()
-    await nextTick()
-    popups.openTransactionForm(preset)
+  function handleDuplicateRequest(preset: TransactionDuplicatePreset) {
+    void transactionActions.afterClose(popups.closeTransactionForm, () => popups.openTransactionForm(preset))
   }
 
   // Starts from the boot-time check, but stays a ref (rather than a plain
@@ -155,6 +145,12 @@
   let onboardingUid: string | null = null
 
   function resetAllStores() {
+    // Deletes still inside their "Undo" window go through now, before the
+    // store forgets them. Not awaited: each was queued under the profile that
+    // made it (see transactions.removeWithUndo), so it lands in the right
+    // queue whoever is signed in next, and its Dexie write starts before any
+    // read the reload below makes.
+    void transactions.flushRemovals()
     bootRun++
     bootError.value = null
     viewAs.reset()
@@ -235,7 +231,12 @@
   document.addEventListener('visibilitychange', () => {
     const uid = authStore.uid
     if (document.visibilityState === 'visible' && dataReady.value && uid) void generateDueRecurring(uid, bootRun)
+    // Leaving the app (switching away, locking the phone) closes the "Undo"
+    // window: the OS may kill a hidden PWA before its timer runs, and then
+    // the delete would never happen.
+    if (document.visibilityState === 'hidden') void transactions.flushRemovals()
   })
+  window.addEventListener('pagehide', () => void transactions.flushRemovals())
 
   /**
    * Gates on hasNoOwnDataYet() before ever seeding/loading anything — see its
@@ -393,7 +394,10 @@
   >
     {{ t('common.loading') }}
   </div>
-  <UpdateToast />
+  <div class="toast-stack">
+    <UpdateToast />
+    <ActionToast />
+  </div>
   <SyncIssuesToast />
 
   <TransactionFormModal
@@ -482,8 +486,8 @@
 
   // Page-to-page slide, played whenever the route changes (see App.vue's
   // <RouterView> above and usePageTransition.ts for the forward/back pick).
-  // Durations mirror PeriodPageView.vue's own slide (SLIDE_OUT_MS/SLIDE_IN_MS)
-  // for the same "quick out, slightly slower in" feel.
+  // Same timing as PeriodPageView.vue's own slide (--dur-fast out on
+  // --ease-exit, --dur-base in) for the same "quick out, slightly slower in" feel.
   //
   // Axis matches whichever nav is on screen: BottomNav's tabs run left→right
   // (below the `laptop()` breakpoint), SideNav's run top→bottom (above it) —
@@ -493,13 +497,13 @@
   .page-back-enter-active {
     position: absolute;
     inset: 0;
-    transition: transform 0.22s ease-out, opacity 0.22s ease-out;
+    @include transition((transform, opacity), var(--dur-base));
   }
   .page-forward-leave-active,
   .page-back-leave-active {
     position: absolute;
     inset: 0;
-    transition: transform 0.16s ease-in, opacity 0.16s ease-in;
+    @include transition((transform, opacity), var(--dur-fast), var(--ease-exit));
   }
 
   // Desktop/laptop (SideNav, vertical tab order) — slide up/down.

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Modal from '../common/Modal.vue'
 import IconCircle from '../common/IconCircle.vue'
+import MdiIcon from '../common/MdiIcon.vue'
 import OwnerAvatar from '../common/OwnerAvatar.vue'
 import { useTransactionsStore } from '../../stores/transactions'
 import { useAllAccountsStore } from '../../stores/allAccounts'
@@ -24,17 +26,53 @@ const profiles = useProfilesStore()
 const categories = useCategoriesStore()
 const viewAs = useViewAsStore()
 const popups = usePopupsStore()
-const readOnly = computed(() => viewAs.isReadOnly)
+const route = useRoute()
+const router = useRouter()
 
 const query = ref('')
+const inputEl = ref<HTMLInputElement | null>(null)
+const resultsEl = ref<HTMLElement | null>(null)
+// The result last shown in the list (see showInList), marked among the results.
+const lastShownId = ref<string | null>(null)
+watch(query, () => {
+  lastShownId.value = null
+})
 
-// Stays permanently mounted — always starts from an empty search on reopen.
+const touchScreen =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(hover: none) and (pointer: coarse)')
+    : null
+
+// The query and its results outlive the popup (it stays mounted, see
+// TopHeader.vue), so after looking at one result in the list the next one is
+// a tap away, not a search typed again. Kept in memory only: a reload starts
+// empty. On open the result shown last scrolls into view, and the field
+// takes focus with the query selected, so typing starts a new search. Not on
+// a touch screen with a query there: the keyboard would cover the results,
+// and ✕ clears the query instead.
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen) query.value = ''
+    if (!isOpen) return
+    // After Modal.vue's own focus on open (its first control, a tick later).
+    requestAnimationFrame(() => {
+      if (!props.open) return
+      if (lastShownId.value) {
+        resultsEl.value
+          ?.querySelector(`[data-tx-id="${CSS.escape(lastShownId.value)}"]`)
+          ?.scrollIntoView({ block: 'center' })
+      }
+      if (query.value && touchScreen?.matches) return
+      inputEl.value?.focus()
+      inputEl.value?.select()
+    })
   },
 )
+
+function clearQuery() {
+  query.value = ''
+  inputEl.value?.focus()
+}
 
 function rowMeta(tx: Transaction) {
   if (tx.type === 'transfer') {
@@ -93,33 +131,58 @@ const results = computed(() => {
     .slice(0, 60)
 })
 
-function openResult(tx: Transaction) {
-  popups.openTransactionForm({ transaction: tx })
+// A result is shown in the Operations list (see OperationsDataView.vue's
+// revealTransaction) rather than opened: there it has its day, the
+// operations around it and its receipt, its actions are a tap away, and it
+// works on a read-only view (another profile's) too.
+function showInList(tx: Transaction) {
+  lastShownId.value = tx.id
+  popups.revealTransaction(tx.id)
+  emit('close')
+  if (route.name === 'operations') return
+  void router.push({ name: 'operations' }).then((failure) => {
+    // The page never opened: the request mustn't wait for its next visit.
+    if (failure) popups.takeRevealRequest()
+  })
 }
 </script>
 
 <template>
   <Modal :open="open" :title="t('transactions.search.title')" @close="emit('close')">
     <div class="search">
-      <input
-        v-model="query"
-        type="text"
-        class="input search-input"
-        :placeholder="t('transactions.search.placeholder')"
-        :aria-label="t('transactions.search.title')"
-        autofocus
-      />
+      <div class="search-field">
+        <input
+          ref="inputEl"
+          v-model="query"
+          type="text"
+          class="input search-input"
+          :placeholder="t('transactions.search.placeholder')"
+          :aria-label="t('transactions.search.title')"
+        />
+        <button
+          v-if="query"
+          type="button"
+          class="search-clear"
+          :aria-label="t('common.clear')"
+          @click="clearQuery"
+        >
+          <MdiIcon name="mdiClose" :size="18" />
+        </button>
+      </div>
 
       <p v-if="!query.trim()" class="empty">{{ t('transactions.search.hint') }}</p>
       <p v-else-if="!results.length" class="empty">{{ t('transactions.search.noResults') }}</p>
 
-      <div v-else class="results">
+      <div v-else ref="resultsEl" class="results">
         <button
           v-for="tx in results"
           :key="tx.id"
+          type="button"
           class="row"
-          :class="{ 'row--static': readOnly }"
-          @click="!readOnly && openResult(tx)"
+          :class="{ 'row--last': tx.id === lastShownId }"
+          :aria-current="tx.id === lastShownId || undefined"
+          :data-tx-id="tx.id"
+          @click="showInList(tx)"
         >
           <div class="row-icon-wrap">
             <IconCircle :icon="rowMeta(tx).icon" :color="rowMeta(tx).color" :square="rowMeta(tx).square" :size="44" />
@@ -152,8 +215,26 @@ function openResult(tx: Transaction) {
   flex-direction: column;
   gap: 12px;
 }
+.search-field {
+  position: relative;
+}
 .search-input {
   width: 100%;
+  padding-right: 40px; // room for .search-clear
+}
+.search-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
 }
 
 .results {
@@ -177,8 +258,9 @@ function openResult(tx: Transaction) {
   text-align: left;
 }
 
-.row--static {
-  cursor: default;
+// The result shown in the list last time (see showInList).
+.row--last {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
 /* Row content is global (styles/_content.scss) — identical to the

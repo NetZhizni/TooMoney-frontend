@@ -229,7 +229,7 @@ function subPct(amount: number): number {
   font: inherit;
   color: inherit;
   cursor: pointer;
-  @include transition();
+  @include transition((transform, background-color));
 
   @include hover() {
     background: var(--surface-2);

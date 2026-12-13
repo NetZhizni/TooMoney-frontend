@@ -226,6 +226,33 @@ describe('resolveLatestSnapshot', () => {
   })
 })
 
+describe('resolveLatestDatedSnapshot', () => {
+  test('a stand-in comes with its own day, and today’s own with today', async () => {
+    await db.rateSnapshots.put({ dateKey: '2026-09-23', rates: { uah: 41 }, fetchedAt: 0 })
+    let release: (body: { date: string; usd: Record<string, number> }) => void = () => {}
+    fetchMock.mockImplementation(() => new Promise((resolve) => (release = (body) => resolve({ ok: true, json: async () => body }))))
+
+    expect(await rates.resolveLatestDatedSnapshot()).toEqual({ day: '2026-09-23', rates: { uah: 41 } })
+
+    release({ date: '2026-09-25', usd: { uah: 44 } })
+    await rates.getSnapshot('2026-09-25')
+    expect(await rates.resolveLatestDatedSnapshot()).toEqual({ day: '2026-09-25', rates: { uah: 44 } })
+  })
+
+  test('a `latest` the API hasn’t moved to today yet is dated the day it’s for', async () => {
+    serve({ [url('latest')]: { date: '2026-09-24', usd: { uah: 44 } } })
+
+    expect(await rates.resolveLatestDatedSnapshot()).toEqual({ day: '2026-09-24', rates: { uah: 44 } })
+    expect(await rates.resolveLatestDatedSnapshot()).toEqual({ day: '2026-09-24', rates: { uah: 44 } })
+  })
+
+  test('null with no rates anywhere', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    expect(await rates.resolveLatestDatedSnapshot()).toBeNull()
+  })
+})
+
 describe('convertLatestOrNull', () => {
   test('converts at the newest stored day while today’s is still loading', async () => {
     await db.rateSnapshots.put({ dateKey: '2026-09-24', rates: { usd: 1, uah: 41 }, fetchedAt: 0 })

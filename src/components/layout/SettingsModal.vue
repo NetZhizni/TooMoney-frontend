@@ -13,6 +13,7 @@ import { PendingOutboxError, useServerStore } from '../../stores/server'
 import { usePopupsStore } from '../../stores/popups'
 import { pendingRecordsLabel, useChangeServer } from '../../composables/useChangeServer'
 import { forceCheckForUpdate } from '../../pwa/updateService'
+import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from '../../utils/haptics'
 import { t, getLocaleSetting, setLocaleSetting, detectLocale, LOCALE_NAMES, localeFlagUrl } from '../../i18n'
 import type { LocaleSetting, Locale } from '../../i18n'
 import type { AppSettings } from '../../types/models'
@@ -79,6 +80,23 @@ const themeOptions = computed(() => [
   { value: 'light', label: t('layout.settings.themeLight') },
   { value: 'dark', label: t('layout.settings.themeDark') },
 ])
+
+// ---------- Вібровідгук (utils/haptics.ts) ----------
+// Per device, like the language: only where the browser can vibrate at all
+// (Android), so iOS and desktops never see a switch that does nothing.
+const showHaptics = hapticsSupported()
+const hapticsOn = ref(hapticsEnabled())
+const hapticsOptions = computed(() => [
+  { value: 'on', label: t('common.on') },
+  { value: 'off', label: t('common.off') },
+])
+
+function setHaptics(value: string) {
+  const on = value === 'on'
+  setHapticsEnabled(on)
+  hapticsOn.value = on
+  haptic('tick') // turning it on lets the user feel what they get; off, it stays still
+}
 
 const updateChecking = ref(false)
 const updateStatus = ref('')
@@ -307,6 +325,12 @@ async function signOutAndForget(force = false): Promise<void> {
 
     <div class="section">
       <h3 class="section-title">{{ t('layout.settings.section.app') }}</h3>
+
+      <div v-if="showHaptics" class="field">
+        <label>{{ t('layout.settings.haptics') }}</label>
+        <p class="hint">{{ t('layout.settings.hapticsHint') }}</p>
+        <Segmented :model-value="hapticsOn ? 'on' : 'off'" :options="hapticsOptions" @update:model-value="setHaptics" />
+      </div>
 
       <div class="field">
         <label>{{ t('layout.settings.updateLabel') }}</label>

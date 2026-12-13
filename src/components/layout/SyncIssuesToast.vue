@@ -42,7 +42,7 @@ const visible = computed(() => !authStore.localMode && syncIssues.unseen.length 
 
 .toast-enter-active,
 .toast-leave-active {
-  @include transition();
+  @include transition((transform, opacity), var(--dur-base));
 }
 .toast-enter-from,
 .toast-leave-to {

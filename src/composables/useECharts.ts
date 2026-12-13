@@ -1,6 +1,12 @@
 import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
 import type { ECharts, EChartsOption } from 'echarts'
 import { formatSettingsKey } from '../utils/format'
+import { prefersReducedMotion } from '../utils/motion'
+
+/** `option` with ECharts' own animation turned off when the OS asks for less motion. */
+function withMotion(option: EChartsOption): EChartsOption {
+  return prefersReducedMotion() ? { ...option, animation: false } : option
+}
 
 /**
  * Thin lifecycle wrapper around ECharts' imperative API, tailored to how
@@ -37,9 +43,14 @@ export function useECharts(el: Ref<HTMLElement | null | undefined>, option: Ref<
     if (el.value !== target) return // el moved on (or unmounted) while the import was in flight
     teardown()
     const instance = echarts.init(target)
-    instance.setOption(option.value)
+    instance.setOption(withMotion(option.value))
     chart.value = instance
-    resizeObserver = new ResizeObserver(() => instance.resize())
+    // A ResizeObserver reports once right after observe() even when nothing
+    // changed, and resize() lays out and redraws the whole chart regardless:
+    // only resize when the element's size differs from the one drawn at.
+    resizeObserver = new ResizeObserver(() => {
+      if (target.clientWidth !== instance.getWidth() || target.clientHeight !== instance.getHeight()) instance.resize()
+    })
     resizeObserver.observe(target)
   }
 
@@ -64,7 +75,7 @@ export function useECharts(el: Ref<HTMLElement | null | undefined>, option: Ref<
   // outside any Vue render, so a change of language or number/currency/date
   // format doesn't recompute `option`; setting it again redraws the labels.
   watch([option, formatSettingsKey], ([opt]) => {
-    chart.value?.setOption(opt, { notMerge: true })
+    chart.value?.setOption(withMotion(opt), { notMerge: true })
   })
 
   return { chart }

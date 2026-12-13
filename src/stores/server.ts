@@ -18,6 +18,7 @@ import { db } from '../db/schema'
 import { pushOutbox } from '../db/sync'
 import { exportData, downloadBackup } from '../db/backup'
 import { useAuthStore } from './auth'
+import { useTransactionsStore } from './transactions'
 
 export type ServerMode = 'unconfigured' | 'local' | 'remote'
 
@@ -307,6 +308,10 @@ export const useServerStore = defineStore('server', () => {
     const authStore = useAuthStore()
     const wasRemote = mode.value === 'remote'
 
+    // A delete still inside its "Undo" window joins the queue now, so the
+    // push below can take it along instead of the wipe forgetting it.
+    await useTransactionsStore().flushRemovals()
+
     // Best-effort: give any still-queued offline edit one last chance to
     // reach the server we're about to disconnect from, rather than
     // silently discarding it in the wipe below. Only ever covers the
@@ -381,6 +386,8 @@ export const useServerStore = defineStore('server', () => {
   async function signOutAndForget(opts?: { force?: boolean }): Promise<void> {
     const authStore = useAuthStore()
     const uid = authStore.uid
+    // As in switchTo: a delete still inside its "Undo" window goes out with the push.
+    await useTransactionsStore().flushRemovals()
     if (mode.value === 'remote' && uid) {
       try {
         await pushOutbox(uid)

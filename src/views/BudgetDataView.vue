@@ -10,12 +10,14 @@ import { useProfilesStore } from '../stores/profiles'
 import { useAuthStore } from '../stores/auth'
 import { useAmountInBase } from '../composables/useAmountInBase'
 import { useCategoryBudgets, type CategoryBudgetFigures } from '../composables/useCategoryBudgets'
+import { useCountUp } from '../composables/useCountUp'
 import Segmented from '../components/common/Segmented.vue'
 import CategoryBudgetIcon from '../components/categories/CategoryBudgetIcon.vue'
 import BudgetEntryModal from '../components/categories/BudgetEntryModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
 import { budgetAmountIn, monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey } from '../utils/budget'
-import { formatMoney, MONTHS_GENITIVE } from '../utils/format'
+import { endOfDay, formatMoney, MONTHS_GENITIVE } from '../utils/format'
+import { elapsedShare, pace } from '../utils/budgetPace'
 import { t } from '../i18n'
 import type { Budget, Category, CategoryKind } from '../types/models'
 
@@ -158,16 +160,27 @@ interface BudgetRow {
   /** What it took this period: in the budget's currency, then "≈" the shown one when they differ — the latter is what the kind's total counts. */
   spentLabel: string
   members: MemberAmount[]
+  /** An expense spending ahead of the days gone by, still within its budget (see paceShare). */
+  aheadOfPace: boolean
 }
+
+// How much of the period shown has gone by, to the end of today (so on the
+// morning of the 1st, a day's worth of the budget is already expected), or
+// null for a past or future period, or "all time": no "today" to measure.
+// Marked on each budgeted icon, see BudgetFillIcon.vue.
+const paceShare = computed(() => (period.granularity === 'all' ? null : elapsedShare(period.start, period.end, endOfDay(Date.now()))))
 
 function rowFor(c: Category): BudgetRow {
   const figures = figuresByCategory.value[c.id] ?? null
   const shown = formatMoney(rolledTotals.value[c.id] ?? 0, baseCurrency.code)
+  const pct = figures ? Math.min(100, Math.round((figures.spent / figures.amount) * 100)) : null
+  const bad = c.kind === 'expense' && !!figures && figures.spent > figures.amount
   return {
     category: c,
     figures,
-    pct: figures ? Math.min(100, Math.round((figures.spent / figures.amount) * 100)) : null,
-    bad: c.kind === 'expense' && !!figures && figures.spent > figures.amount,
+    pct,
+    bad,
+    aheadOfPace: c.kind === 'expense' && !bad && pct != null && paceShare.value != null && pace(pct, paceShare.value) === 'over',
     spentLabel: figures && figures.currency !== baseCurrency.code ? `${formatMoney(figures.spent, figures.currency)} ≈ ${shown}` : shown,
     members: membersFor(c.id, figures?.currency ?? baseCurrency.code),
   }
@@ -214,6 +227,12 @@ const expensePlannedTotal = computed(() => expenseCategories.value.reduce((s, c)
 const incomePlannedTotal = computed(() => incomeCategories.value.reduce((s, c) => s + plannedShown(c.id), 0))
 const projectedBalance = computed(() => incomePlannedTotal.value - expensePlannedTotal.value)
 
+// The figures count to each new value instead of jumping (see useCountUp).
+const animatedIncomePlanned = useCountUp(incomePlannedTotal)
+const animatedExpensePlanned = useCountUp(expensePlannedTotal)
+const animatedProjectedBalance = useCountUp(projectedBalance)
+const animatedRemaining = useCountUp(computed(() => activeSection.value.remaining))
+
 // --- copy from previous month ---
 const copying = ref(false)
 const copyResult = ref<{ month: string; count: number } | null>(null)
@@ -252,15 +271,15 @@ function openEntry(c: Category) {
   <div class="metric-row">
     <div class="metric">
       <span class="metric-label">{{ t('categories.income') }}</span>
-      <span class="metric-value good">{{ formatMoney(incomePlannedTotal, settings.baseCurrency) }}</span>
+      <span class="metric-value good">{{ formatMoney(animatedIncomePlanned, settings.baseCurrency) }}</span>
     </div>
     <div class="metric">
       <span class="metric-label">{{ t('categories.expense') }}</span>
-      <span class="metric-value bad">{{ formatMoney(expensePlannedTotal, settings.baseCurrency) }}</span>
+      <span class="metric-value bad">{{ formatMoney(animatedExpensePlanned, settings.baseCurrency) }}</span>
     </div>
     <div class="metric">
       <span class="metric-label">{{ t('budget.planBalance') }}</span>
-      <span class="metric-value" :class="projectedBalance < 0 ? 'bad' : 'good'">{{ formatMoney(projectedBalance, settings.baseCurrency) }}</span>
+      <span class="metric-value" :class="projectedBalance < 0 ? 'bad' : 'good'">{{ formatMoney(animatedProjectedBalance, settings.baseCurrency) }}</span>
     </div>
   </div>
 
@@ -285,7 +304,7 @@ function openEntry(c: Category) {
           </span>
         </div>
         <div class="section-header-aside">
-          <span class="section-remaining" :class="{ bad: activeSection.remainingBad }">{{ formatMoney(activeSection.remaining, settings.baseCurrency) }}</span>
+          <span class="section-remaining" :class="{ bad: activeSection.remainingBad }">{{ formatMoney(animatedRemaining, settings.baseCurrency) }}</span>
           <span class="section-caption">{{ t('budget.ofTotal', { amount: formatMoney(activeSection.plannedTotal, settings.baseCurrency) }) }}</span>
         </div>
       </div>
@@ -300,10 +319,11 @@ function openEntry(c: Category) {
           :class="{ 'budget-row--static': readOnly || !editMonthKey }"
           @click="!readOnly && editMonthKey && openEntry(row.category)"
         >
-          <CategoryBudgetIcon :icon="row.category.icon" :color="row.category.color" :pct="row.pct" :size="44" />
+          <CategoryBudgetIcon :icon="row.category.icon" :color="row.category.color" :pct="row.pct" :pace="row.figures ? paceShare : null" :size="44" />
           <div class="row-text">
             <span class="row-title">{{ row.category.name }}</span>
             <span class="row-sub">{{ row.spentLabel }}</span>
+            <span v-if="row.aheadOfPace" class="row-sub bad">{{ t('budget.aheadOfPace') }}</span>
             <span v-if="row.members.length" class="row-sub">
               {{ row.members.map((m) => `${m.name}: ${formatMoney(m.amount, m.currency)}`).join(' · ') }}
             </span>
@@ -360,7 +380,7 @@ function openEntry(c: Category) {
   border-radius: var(--radius-md);
   padding: 10px 14px;
   cursor: pointer;
-  @include transition();
+  @include transition((transform, opacity));
 }
 
 .copy-banner:disabled {
@@ -451,7 +471,7 @@ function openEntry(c: Category) {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
-  @include transition();
+  @include transition(transform);
 }
 
 .budget-row:active {

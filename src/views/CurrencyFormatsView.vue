@@ -142,6 +142,7 @@ function chooseCurrencyDisplay(value: string) {
       :selected="settings.baseCurrency"
       :title="t('layout.settings.currencyModalTitle')"
       :hint="t('layout.settings.currencyModalHint')"
+      show-rates
       @close="showCurrencyPicker = false"
       @select="settings.setBaseCurrency"
     />

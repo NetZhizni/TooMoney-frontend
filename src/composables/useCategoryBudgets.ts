@@ -2,7 +2,7 @@ import { useBudgetsStore } from '../stores/budgets'
 import { useCategoriesStore } from '../stores/categories'
 import { usePeriodStore } from '../stores/period'
 import { useAmountInBase } from './useAmountInBase'
-import { budgetRowsInPeriod, categoryBudgetIn, sharedBudgetCurrency } from '../utils/budget'
+import { budgetRowsInPeriod, categoryBudgetIn, categorySpent, sharedBudgetCurrency } from '../utils/budget'
 import type { Transaction } from '../types/models'
 
 /** A category's budget against what it has spent (or received) over the period shown. */
@@ -37,12 +37,7 @@ export function useCategoryBudgets(amounts: ReturnType<typeof useAmountInBase> =
   /** What the category and its subcategories (archived ones too, like every rolled-up total) took over `txs`, in `currency`. */
   function spentIn(categoryId: string, currency: string, txs: Transaction[]): number {
     const ids = new Set([categoryId, ...categories.childrenOf(categoryId, true).map((c) => c.id)])
-    let sum = 0
-    for (const tx of txs) {
-      const id = tx.subcategoryId ?? tx.categoryId
-      if (id && ids.has(id)) sum += amounts.amountIn(tx, currency)
-    }
-    return sum
+    return categorySpent(txs, ids, (tx) => amounts.amountIn(tx, currency))
   }
 
   /**

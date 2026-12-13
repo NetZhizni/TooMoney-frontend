@@ -15,6 +15,12 @@ import type { RateSnapshotEntry } from '../types/models'
  */
 export type RateSnapshot = Record<string, number>
 
+/** A snapshot and the day its rates are for, which for today's may be an earlier day (see loadSnapshot). */
+export interface DatedSnapshot {
+  day: string
+  rates: RateSnapshot
+}
+
 // fawazahmed0/currency-api (github.com/fawazahmed0/exchange-api) — a free,
 // no-key, no-rate-limit set of static JSON files, one per base currency per
 // day, each quoting every other currency relative to that base. Served from
@@ -193,12 +199,13 @@ async function downloadFromNetwork(key: string, isToday: boolean): Promise<Downl
  * `latest`, any other day via its own dated file. Whatever comes back is
  * stored under the day the API says it's for — so `latest` also fills in
  * yesterday's row while today's file isn't published yet, and that row is
- * what a later offline session falls back to (see resolveSnapshot).
+ * what a later offline session falls back to (see resolveSnapshot), and the
+ * day returned along with the rates.
  */
-async function loadSnapshot(key: string): Promise<RateSnapshot | null> {
+async function loadSnapshot(key: string): Promise<DatedSnapshot | null> {
   try {
     const stored = await db.rateSnapshots.get(key)
-    if (stored) return stored.rates
+    if (stored) return { day: key, rates: stored.rates }
   } catch {
     // Unreadable cache — carry on to the network.
   }
@@ -212,14 +219,14 @@ async function loadSnapshot(key: string): Promise<RateSnapshot | null> {
       // Couldn't cache it (e.g. storage full) — the rates are still good for this session.
     }
   }
-  return downloaded.rates
+  return { day: downloaded.date ?? key, rates: downloaded.rates }
 }
 
 // Exact-day snapshots, memoized per session and shared by every caller. A
 // day that couldn't be loaded is dropped again, so a later lookup retries
 // (e.g. once back online) instead of being stuck without it.
 const pendingSnapshots = new Map<string, Promise<RateSnapshot | null>>()
-const loadedSnapshots = new Map<string, RateSnapshot>()
+const loadedSnapshots = new Map<string, DatedSnapshot>()
 
 // Days resolveLatestSnapshot has answered with another day's snapshot while
 // their own was still loading; when it arrives, `revision` is bumped.
@@ -236,19 +243,19 @@ export const ratesRevision: Readonly<Ref<number>> = revision
 
 /** The snapshot for `key` (see snapshotKey) if this session already has it in memory — synchronous, never fetches. */
 export function peekSnapshot(key: string): RateSnapshot | undefined {
-  return loadedSnapshots.get(key)
+  return loadedSnapshots.get(key)?.rates
 }
 
 /** The snapshot for exactly day `key` (see snapshotKey), or null if it can't be had right now. */
 export function getSnapshot(key: string): Promise<RateSnapshot | null> {
   let pending = pendingSnapshots.get(key)
   if (!pending) {
-    pending = loadSnapshot(key).then((rates) => {
-      if (rates) {
-        loadedSnapshots.set(key, rates)
+    pending = loadSnapshot(key).then((loaded) => {
+      if (loaded) {
+        loadedSnapshots.set(key, loaded)
         if (standingIn.delete(key)) revision.value++
       } else pendingSnapshots.delete(key)
-      return rates
+      return loaded?.rates ?? null
     })
     pendingSnapshots.set(key, pending)
   }
@@ -289,6 +296,11 @@ export async function resolveSnapshot(key: string): Promise<RateSnapshot | null>
  * network only when nothing is stored at all.
  */
 export async function resolveLatestSnapshot(): Promise<RateSnapshot | null> {
+  return (await resolveLatestDatedSnapshot())?.rates ?? null
+}
+
+/** resolveLatestSnapshot along with the day its rates are for, for a screen that shows the rates themselves. */
+export async function resolveLatestDatedSnapshot(): Promise<DatedSnapshot | null> {
   const key = snapshotKey(Date.now())
   const loaded = loadedSnapshots.get(key)
   if (loaded) return loaded
@@ -296,9 +308,9 @@ export async function resolveLatestSnapshot(): Promise<RateSnapshot | null> {
   const stored = await nearestStored(key)
   const arrived = loadedSnapshots.get(key) // it may have come in first, e.g. read from IndexedDB
   if (arrived) return arrived
-  if (!stored) return exact
+  if (!stored) return (await exact) ? (loadedSnapshots.get(key) ?? null) : null
   if (stored.dateKey !== key) standingIn.add(key)
-  return stored.rates
+  return { day: stored.dateKey, rates: stored.rates }
 }
 
 /** `amount` at `snapshot`'s rate, or null when it has none for the pair (or there's no snapshot at all). */

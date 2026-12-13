@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, nextTick, ref, watch, watchEffect } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useTransactionsStore } from '../stores/transactions'
   import { useAccountsStore } from '../stores/accounts'
@@ -13,9 +13,15 @@
   import { usePopupsStore } from '../stores/popups'
   import { useServerStore } from '../stores/server'
   import { useSettingsStore } from '../stores/settings'
+  import { useAuthStore } from '../stores/auth'
+  import { useToastsStore } from '../stores/toasts'
   import { useBaseCurrency } from '../composables/useBaseCurrency'
   import { useLatestRun } from '../composables/useLatestRun'
+  import { useLongPress } from '../composables/useLongPress'
+  import { useTransactionActions } from '../composables/useTransactionActions'
+  import { requestPeriodTransition } from '../composables/usePeriodTransition'
   import IconCircle from '../components/common/IconCircle.vue'
+  import OptionListModal, { type ListOption } from '../components/common/OptionListModal.vue'
   import MdiIcon from '../components/common/MdiIcon.vue'
   import OwnerAvatar from '../components/common/OwnerAvatar.vue'
   import OperationsFilterModal, {
@@ -25,13 +31,15 @@
   import ReceiptGroupCard from '../components/transactions/ReceiptGroupCard.vue'
   import RecurringDueBanner from '../components/recurring/RecurringDueBanner.vue'
   import { useReceiptsStore } from '../stores/receipts'
-  import { formatMoney, formatMoneyApprox, dateFromKey, endOfDay, dayHeader, type CurrencyDisplayStyle } from '../utils/format'
+  import { formatMoney, formatMoneyApprox, dateFromKey, endOfDay, dayHeader, dayMonthLong, type CurrencyDisplayStyle } from '../utils/format'
   import { resolveCategoryCurrency } from '../utils/currencies'
   import { nativeSignedAmount, signedAmountInCurrency, toAmountCurrency } from '../utils/transactionAmounts'
   import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../utils/transferAnalytics'
   import { transferRowParts } from '../utils/transferRow'
   import { isMergeable as isMergeableTx, mergeBlocker } from '../utils/receiptMerge'
   import { currencyFractionDigits, receiptShortfall } from '../utils/receiptSplit'
+  import { DUR_BASE_MS, DUR_EMPHASIS_MS, prefersReducedMotion } from '../utils/motion'
+  import { parseLaunchAction } from '../utils/launchAction'
   import { t } from '../i18n'
   import type { Profile, Transaction } from '../types/models'
 
@@ -48,6 +56,7 @@
   const popups = usePopupsStore()
   const server = useServerStore()
   const settings = useSettingsStore()
+  const authStore = useAuthStore()
   const baseCurrency = useBaseCurrency()
   const route = useRoute()
   const router = useRouter()
@@ -444,6 +453,192 @@
     popups.openTransactionForm({ transaction: t })
   }
 
+  // ---------- Меню довгого тапу на операції ----------
+  // A long press (right-click with a mouse) opens the row's actions. Not a
+  // sideways swipe on the row: that gesture already pages the period (see
+  // PeriodPageView.vue). Not while viewing another profile (read-only) or
+  // picking operations for a receipt: the handlers aren't bound then.
+  const transactionActions = useTransactionActions()
+  const menuTx = ref<Transaction | null>(null)
+  const longPress = useLongPress<Transaction>((tx) => {
+    menuTx.value = tx
+  })
+  const menuEnabled = computed(() => !readOnly.value && !selectMode.value)
+
+  function onRowPointerdown(e: PointerEvent, tx: Transaction) {
+    if (menuEnabled.value) longPress.onPointerdown(e, tx)
+  }
+  function onRowContextmenu(e: MouseEvent, tx: Transaction) {
+    if (menuEnabled.value) longPress.onContextmenu(e, tx)
+  }
+  function onRowClick(tx: Transaction) {
+    if (longPress.consumeClick()) return // the click that ends a long press
+    if (selectMode.value) toggleSelect(tx)
+    else if (!readOnly.value) openEdit(tx)
+  }
+
+  const menuTitle = computed(() => (menuTx.value ? `${rowMeta(menuTx.value).title} · ${primaryAmountLabel(menuTx.value)}` : ''))
+
+  const menuOptions = computed<ListOption[]>(() => {
+    const tx = menuTx.value
+    if (!tx) return []
+    // Someone else's operation (a transfer they made to this profile): the form
+    // only shows it, so there's nothing to copy or regroup — the same choice
+    // as TransactionFormModal.vue's read-only foreign view.
+    const own = tx.ownerId === authStore.uid
+    // Icons match the form's footer buttons and the list's own select button.
+    const options: ListOption[] = [{ value: 'edit', label: t('common.edit'), icon: 'mdiPencilOutline' }]
+    if (own) {
+      options.push({ value: 'duplicate', label: t('transactions.form.duplicate'), icon: 'mdiContentDuplicate' })
+      if (tx.receiptId) options.push({ value: 'receipt', label: t('receipts.editTitle'), icon: 'mdiReceiptTextOutline' })
+      else if (tx.type !== 'transfer') options.push({ value: 'receipt', label: t('transactions.form.addToReceipt'), icon: 'mdiReceiptTextPlusOutline' })
+      if (isMergeable(tx)) options.push({ value: 'select', label: t('transactions.ops.mergeIntoReceipt'), icon: 'mdiCheckboxMultipleMarkedOutline' })
+    }
+    options.push({ value: 'delete', label: t('common.delete'), icon: 'mdiTrashCanOutline', danger: true })
+    return options
+  })
+
+  // The menu closes first and the action runs a tick later: a popup closing and
+  // another opening in the same flush can crash Vue's patcher (see App.vue).
+  async function onMenuSelect(value: string) {
+    const tx = menuTx.value
+    menuTx.value = null
+    if (!tx) return
+    await nextTick()
+    switch (value) {
+      case 'edit':
+        transactionActions.edit(tx)
+        break
+      case 'duplicate':
+        transactionActions.duplicate(tx)
+        break
+      case 'receipt':
+        transactionActions.addToReceipt(tx)
+        break
+      case 'select':
+        selectMode.value = true
+        selectedIds.value = new Set([tx.id])
+        break
+      case 'delete':
+        transactionActions.remove(tx)
+        break
+    }
+  }
+
+  // ---------- Щойно збережена операція ----------
+  // After the form saves (see popups.markSaved), the list scrolls to the
+  // operation and flashes its row (its receipt's card, for one in a receipt).
+  // Dated outside the list shown, a toast offers to go to its period instead.
+  const toasts = useToastsStore()
+  const flashKey = ref<string | null>(null)
+  // The liveQuery brings the saved row in a moment after the write.
+  const ROW_WAIT_MS = 1000
+  let flashTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** Resolves true once `ready()` holds, checked on every change to the operations, or false after ROW_WAIT_MS. */
+  function waitForTransactions(ready: () => boolean): Promise<boolean> {
+    if (ready()) return Promise.resolve(true)
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        stop()
+        resolve(false)
+      }, ROW_WAIT_MS)
+      const stop = watch(
+        () => transactions.all,
+        () => {
+          if (!ready()) return
+          clearTimeout(timer)
+          stop()
+          resolve(true)
+        },
+      )
+    })
+  }
+
+  function endFlash() {
+    if (flashTimer) clearTimeout(flashTimer)
+    flashTimer = null
+    flashKey.value = null
+  }
+  function onFlashEnd(e: AnimationEvent) {
+    if (e.animationName.startsWith('row-flash')) endFlash()
+  }
+
+  /** `block`: where the row lands — 'nearest' (just into view) after a save, 'center' for one found by search, likely far from where the list was. */
+  async function flashRow(key: string, block: ScrollLogicalPosition = 'nearest') {
+    endFlash()
+    await nextTick() // the class goes off and on again, so a second save flashes again
+    flashKey.value = key
+    // In case animationend never comes (the row left the list mid-flash).
+    flashTimer = setTimeout(endFlash, DUR_EMPHASIS_MS * 2 + DUR_BASE_MS)
+    await nextTick()
+    const el = document.querySelector(`[data-tx-id="${CSS.escape(key)}"], [data-receipt-id="${CSS.escape(key)}"]`)
+    el?.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }
+
+  // Sync, so the "saved on" toast is up before the form's own (an over-budget
+  // warning, see TransactionFormModal.vue's submit) and that one wins.
+  watch(
+    () => popups.lastSaved,
+    async (saved) => {
+      if (!saved) return
+      if (saved.date < effectiveStart.value || saved.date > effectiveEnd.value) {
+        // A custom date range stays put: going to the operation's period wouldn't show it.
+        const direction = hasCustomDateRange.value ? null : period.directionTo(saved.date)
+        toasts.show({
+          text: t('transactions.savedOn', { date: dayMonthLong(saved.date) }),
+          ...(direction
+            ? {
+                actionLabel: t('common.goTo'),
+                onAction: () => requestPeriodTransition(direction, () => period.goToDate(saved.date)),
+              }
+            : {}),
+        })
+        return
+      }
+      const arrived = await waitForTransactions(() => transactions.all.some((tx) => tx.id === saved.id && tx.date === saved.date))
+      if (!arrived || popups.lastSaved !== saved) return
+      const tx = transactions.all.find((x) => x.id === saved.id)
+      if (tx) await flashRow(tx.receiptId ?? tx.id)
+    },
+    { flush: 'sync' },
+  )
+  onBeforeUnmount(endFlash)
+
+  // ---------- Операція з пошуку ----------
+  // A search result tapped (see SearchModal.vue): the period moves to the
+  // operation's date, the filters are reset if they hide it, the list grows
+  // to reach its day, and its row (its receipt's card) scrolls to the middle
+  // and flashes. A read-only view (another profile's) does this too.
+  async function revealTransaction(id: string) {
+    const tx = transactions.all.find((x) => x.id === id)
+    if (!tx) return
+    if (!hasCustomDateRange.value && period.directionTo(tx.date)) period.goToDate(tx.date)
+    await nextTick()
+    if (!periodTransactions.value.some((x) => x.id === id)) {
+      // A filter hides it, or a custom date range leaves it out: they all go.
+      clearAllFilters()
+      if (filterCategoryId.value || filterAccountId.value || filterTagId.value) await router.replace({ path: '/operations' })
+      if (period.directionTo(tx.date)) period.goToDate(tx.date)
+      await nextTick()
+    }
+    // After the nextTicks above, so the shownDays reset that a change of
+    // period or filters brings (a watcher) has already run.
+    const day = new Date(tx.date).toDateString()
+    const index = groups.value.findIndex((g) => g.date.toDateString() === day)
+    if (index < 0) return
+    if (index >= shownDays.value) shownDays.value = (Math.floor(index / DAYS_PER_PAGE) + 1) * DAYS_PER_PAGE
+    await flashRow(tx.receiptId ?? tx.id, 'center')
+  }
+  // Immediate: a search opened on another page asks before this page mounts.
+  watch(
+    () => popups.revealRequest,
+    (request) => {
+      if (request && popups.takeRevealRequest()) void revealTransaction(request.id)
+    },
+    { immediate: true },
+  )
+
   // ---------- Чек: редагування метаданих ----------
   // Від'єднання операції від чека тепер живе лише в TransactionFormModal.vue's
   // footer ("Відв'язати", замінює "Додати в чек" для вже згрупованої операції)
@@ -634,6 +829,24 @@
     await nextTick()
     popups.openReceiptEdit({ scanFile: file })
   }
+
+  // ---------- Ярлики застосунку ----------
+  // `/operations?action=expense|income|scan`, from a long press on the
+  // installed app's icon (the manifest's shortcuts, see vite.config.ts). The
+  // query goes first, so reloading the page doesn't open the form again, and
+  // so the popup's own history entry (see utils/modalHistory.ts) comes after
+  // the replaced one instead of being replaced itself.
+  onMounted(async () => {
+    const action = parseLaunchAction(route.query.action)
+    if (!action) return
+    await router.replace({ query: {} })
+    if (readOnly.value) return
+    if (action === 'scan') {
+      if (canScanReceipts.value) openReceiptCapture()
+      return
+    }
+    popups.openTransactionForm({ presetType: action })
+  })
 </script>
 
 <template>
@@ -809,8 +1022,17 @@
             'row--static': readOnly,
             'row--select': selectMode,
             'row--unselectable': selectMode && !isMergeable(row.tx),
+            'row--lifted': menuTx?.id === row.tx.id,
+            'row--flash': flashKey === row.tx.id,
           }"
-          @click="selectMode ? toggleSelect(row.tx) : !readOnly && openEdit(row.tx)"
+          :data-tx-id="row.tx.id"
+          @animationend="onFlashEnd"
+          @pointerdown="onRowPointerdown($event, row.tx)"
+          @pointermove="longPress.onPointermove"
+          @pointerup="longPress.onPointerup"
+          @pointercancel="longPress.onPointerup"
+          @contextmenu="onRowContextmenu($event, row.tx)"
+          @click="onRowClick(row.tx)"
         >
           <span
             v-if="selectMode"
@@ -903,6 +1125,9 @@
 
         <ReceiptGroupCard
           v-else
+          :class="{ 'row--flash': flashKey === row.receiptId }"
+          :data-receipt-id="row.receiptId"
+          @animationend="onFlashEnd"
           :items="row.items"
           :merchant="allReceipts.byId(row.receiptId)?.merchant ?? null"
           :account-name="allAccounts.byId(allReceipts.byId(row.receiptId)?.accountId)?.name ?? null"
@@ -1004,6 +1229,15 @@
     :open="showReceiptCapture"
     @close="showReceiptCapture = false"
     @picked="onReceiptPicked"
+  />
+
+  <OptionListModal
+    :open="menuTx !== null"
+    :title="menuTitle"
+    :options="menuOptions"
+    selected=""
+    @select="onMenuSelect"
+    @close="menuTx = null"
   />
 </template>
 
@@ -1150,7 +1384,7 @@
   .tx-row-move,
   .tx-row-enter-active,
   .tx-row-leave-active {
-    @include transition();
+    @include transition((transform, opacity), var(--dur-base));
   }
   .tx-row-enter-from,
   .tx-row-leave-to {
@@ -1175,6 +1409,38 @@
     cursor: pointer;
     text-align: left;
     color: inherit;
+    // A long press opens the row's menu: no iOS selection callout over it.
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  /* The row the long-press menu is open for lifts off the list. */
+  .row--lifted {
+    transform: scale(1.02);
+    box-shadow: var(--shadow-md);
+    transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-standard);
+  }
+
+  /* The operation just saved (see flashRow): an accent wash that fades out. */
+  .row--flash:not(.tx-row-leave-active) {
+    position: relative;
+  }
+  .row--flash::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-md); // the row's and the receipt card's own
+    background: var(--accent-soft);
+    pointer-events: none;
+    animation: row-flash calc(var(--dur-emphasis) * 2) var(--ease-exit) forwards;
+  }
+  @keyframes row-flash {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
   }
 
   .row--static {

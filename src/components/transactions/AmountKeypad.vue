@@ -445,7 +445,7 @@ const dualCurrencySym = computed(() =>
   background: none;
   padding: 12px 6px;
   cursor: pointer;
-  @include transition();
+  @include transition(background-color);
 }
 
 .amount-tile + .amount-tile {
@@ -509,7 +509,7 @@ const dualCurrencySym = computed(() =>
   display: flex;
   align-items: center;
   justify-content: center;
-  @include transition();
+  @include transition((transform, background-color));
 }
 
 .key:active {

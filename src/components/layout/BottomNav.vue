@@ -95,10 +95,7 @@ watch(() => route.path, () => nextTick(updateIndicator))
   background: var(--surface-2);
   opacity: 0;
   pointer-events: none;
-  transition:
-    transform 0.25s ease,
-    width 0.25s ease,
-    opacity 0.15s ease;
+  transition: transform var(--dur-base) var(--ease-standard), width var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard);
 }
 
 .tab-indicator.visible {
@@ -119,7 +116,7 @@ watch(() => route.path, () => nextTick(updateIndicator))
   border-radius: var(--radius-sm);
   flex: 1;
   max-width: 110px;
-  @include transition();
+  @include transition((transform, color));
 }
 
 .tab:active {
@@ -131,7 +128,7 @@ watch(() => route.path, () => nextTick(updateIndicator))
 }
 
 .tab.active :deep(svg) {
-  animation: nav-pop 0.25s ease;
+  animation: nav-pop var(--dur-base) var(--ease-spring);
 }
 
 @keyframes nav-pop {

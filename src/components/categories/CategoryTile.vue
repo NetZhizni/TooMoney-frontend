@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import CategoryBudgetIcon from './CategoryBudgetIcon.vue'
+import { useLongPress } from '../../composables/useLongPress'
 import { formatMoney, type CurrencyDisplayStyle } from '../../utils/format'
 import type { BudgetProgress } from '../../utils/budget'
 import type { CategoryKind } from '../../types/models'
@@ -27,9 +28,13 @@ const props = defineProps<{
   // category's own color regardless (see CategoryBudgetIcon below); only the
   // remaining figure's text turns red.
   kind?: CategoryKind
+  // `@longpress`, taken as a prop rather than an emit so the tile knows
+  // whether anyone listens: without a listener a long press stays an
+  // ordinary tap, with no vibration announcing an action that isn't there.
+  onLongpress?: () => void
 }>()
 
-defineEmits<{ click: []; longpress: [] }>()
+const emit = defineEmits<{ click: [] }>()
 
 const hasAmount = computed(() => props.amount > 0)
 
@@ -51,23 +56,30 @@ const remainingLabel = computed(() => {
   return formatMoney(remaining, currency, { currencyDisplay: currency === props.currency ? props.currencyDisplay : undefined })
 })
 
-let pressTimer: ReturnType<typeof setTimeout> | null = null
+// Same gesture as an operation row's menu (OperationsDataView.vue): a long
+// press on touch, a right-click with a mouse.
+const lp = useLongPress<null>(() => props.onLongpress?.())
 
-function onPointerDown(emitLong: () => void) {
-  pressTimer = setTimeout(emitLong, 500)
+function onPointerdown(e: PointerEvent) {
+  if (props.onLongpress) lp.onPointerdown(e, null)
 }
-function onPointerUp() {
-  if (pressTimer) clearTimeout(pressTimer)
+function onContextmenu(e: MouseEvent) {
+  if (props.onLongpress) lp.onContextmenu(e, null)
+}
+function onClick() {
+  if (!lp.consumeClick()) emit('click')
 }
 </script>
 
 <template>
   <button
     class="tile"
-    @click="$emit('click')"
-    @pointerdown="onPointerDown(() => $emit('longpress'))"
-    @pointerup="onPointerUp"
-    @pointerleave="onPointerUp"
+    @click="onClick"
+    @pointerdown="onPointerdown"
+    @pointermove="lp.onPointermove"
+    @pointerup="lp.onPointerup"
+    @pointercancel="lp.onPointerup"
+    @contextmenu="onContextmenu"
   >
     <span class="remaining" :class="{ bad: overBudget }">{{ remainingLabel || ' ' }}</span>
     <CategoryBudgetIcon :icon="icon" :color="color" :muted="!hasAmount" :pct="budget?.pct" :size="52" :title="budgetLabel" />
@@ -90,6 +102,9 @@ function onPointerUp() {
   padding: 2px;
   cursor: pointer;
   text-align: center;
+  // No iOS selection callout over a long press.
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 .name {

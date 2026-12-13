@@ -1,11 +1,11 @@
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { reactive, shallowRef } from 'vue'
 import type { Transaction, TransactionType } from '../types/models'
 
 /**
  * Central state for the popups that are genuinely shared across multiple
  * pages — today, primarily "create/edit a transaction" (reachable from
- * Accounts, Categories, Operations, and Search) and the generic confirm
+ * Accounts, Categories and Operations) and the generic confirm
  * dialog (used by every "delete this" flow). Each is mounted exactly once,
  * permanently, in App.vue — driven entirely by this store's state instead of
  * a per-page `v-if` — so opening it from any page reuses the same Modal
@@ -94,6 +94,31 @@ export const usePopupsStore = defineStore('popups', () => {
     transactionForm.open = false
   }
 
+  // The operation the form saved last, for OperationsDataView.vue to scroll
+  // to and flash (or offer to go to, when it is dated outside the period on
+  // screen). `seq` changes on every save, so saving the same operation again
+  // fires watchers again.
+  const lastSaved = shallowRef<{ id: string; date: number; seq: number } | null>(null)
+  let savedSeq = 0
+  function markSaved(id: string, date: number) {
+    lastSaved.value = { id, date, seq: ++savedSeq }
+  }
+
+  // A search result tapped (see SearchModal.vue): the operation for
+  // OperationsDataView.vue to go to, scroll to and flash. The page takes it
+  // (takeRevealRequest), so it is acted on once, also when the page mounts
+  // only after the request (search opened on another page). A new object
+  // every time, so showing the same operation again fires watchers again.
+  const revealRequest = shallowRef<{ id: string } | null>(null)
+  function revealTransaction(id: string) {
+    revealRequest.value = { id }
+  }
+  function takeRevealRequest(): { id: string } | null {
+    const request = revealRequest.value
+    revealRequest.value = null
+    return request
+  }
+
   // "Редагувати чек" — тепер це й "Фото чека" (скан + перегляд розпізнаного),
   // об'єднані в один ReceiptEditModal.vue: рахунок/дата/склад операцій
   // виглядають і поводяться однаково незалежно від того, як сюди потрапили.
@@ -101,7 +126,7 @@ export const usePopupsStore = defineStore('popups', () => {
   // it started out) because TransactionFormModal's own "Додати в чек" button
   // (see App.vue's handleAddToReceiptRequest) needs to open it from wherever
   // the transaction form happened to be opened from (Accounts, Categories,
-  // Operations, Search), not just the Operations page. Exactly one of
+  // Operations), not just the Operations page. Exactly one of
   // `receiptId`/`seedTransaction`/`scanFile` is meaningful per open — see
   // ReceiptEditModal.vue's own three-mode doc comment.
   const receiptEdit = reactive<{
@@ -242,6 +267,11 @@ export const usePopupsStore = defineStore('popups', () => {
     transactionForm,
     openTransactionForm,
     closeTransactionForm,
+    lastSaved,
+    markSaved,
+    revealRequest,
+    revealTransaction,
+    takeRevealRequest,
     receiptEdit,
     openReceiptEdit,
     closeReceiptEdit,

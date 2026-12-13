@@ -6,6 +6,7 @@ import BalanceLineChart from './BalanceLineChart.vue'
 import { useTransactionsStore } from '../../stores/transactions'
 import { usePeriodStore } from '../../stores/period'
 import { computeAccountBalance } from '../../stores/accounts'
+import { useCountUp } from '../../composables/useCountUp'
 import { buildBalanceHistory } from '../../utils/balanceHistory'
 import { formatDate, formatMoney, startOfDay, endOfDay, MONTHS } from '../../utils/format'
 import { goalProgress } from '../../utils/savingsGoal'
@@ -34,6 +35,10 @@ const accountTransactions = computed(() => (props.account ? transactions.forAcco
 const currentBalance = computed(() =>
   props.account ? computeAccountBalance(props.account, accountTransactions.value) : 0,
 )
+
+// Counts to a new balance (an operation added from here); another account's
+// opens on its own figure.
+const animatedBalance = useCountUp(currentBalance, { subject: () => props.account?.id })
 
 const typeLabel = computed(() => (props.account ? accountTypeLabel(props.account.type, currentBalance.value) : ''))
 
@@ -112,10 +117,12 @@ const periodDelta = computed(() => {
             <span class="detail-name">{{ account.name }}</span>
             <span class="detail-meta">{{ typeLabel }}</span>
             <span class="detail-amount" :class="{ negative: currentBalance < 0 }">
-              {{ formatMoney(currentBalance, account.currency, { currencyDisplay: account.currencyDisplay }) }}
+              {{ formatMoney(animatedBalance, account.currency, { currencyDisplay: account.currencyDisplay }) }}
             </span>
           </div>
         </div>
+
+        <p v-if="account.note" class="detail-note">{{ account.note }}</p>
 
         <div class="btn-stack">
           <div class="btn-row detail-actions">
@@ -191,6 +198,15 @@ const periodDelta = computed(() => {
 <style scoped>
 .detail-amount.negative {
   color: var(--expense);
+}
+/* The account's note in full, keeping the line breaks typed into the form's textarea. */
+.detail-note {
+  margin: 0;
+  font-size: var(--fs-footnote);
+  font-style: italic;
+  color: var(--text-secondary);
+  white-space: pre-line;
+  overflow-wrap: break-word;
 }
 /* The amounts line and its progress track. */
 .goal-bar {

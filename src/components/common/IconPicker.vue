@@ -74,11 +74,16 @@ function pick(name: string) {
   outline: none;
 }
 
+/* Fills what the picker's container leaves under the search (a fixed-height
+   tab in IconColorPickerModal), so a short result list doesn't shrink the
+   sheet; rows stay packed at the top instead of stretching to fill it. */
 .grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  align-content: start;
   gap: 6px;
-  max-height: 220px;
   @include overflow(y);
   padding: 4px;
 }

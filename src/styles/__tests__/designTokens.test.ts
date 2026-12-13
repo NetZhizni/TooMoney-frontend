@@ -101,6 +101,27 @@ describe('design tokens in component styles', () => {
     const bad = decls.filter((d) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(d.value) && !allowed(d))
     expect(bad.map(where)).toEqual([])
   })
+
+  // The parser above sees single-line declarations only: write a multi-property
+  // `transition:` on one line, or it slips past this check.
+  it('transition and animation timings come from the motion tokens (--dur-*, --ease-*)', () => {
+    const timed = /^(transition|transition-duration|animation|animation-duration)$/
+    const rawTime = /(^|[\s,(])\d*\.?\d+m?s\b/
+    const bad = decls.filter((d) => timed.test(d.prop) && rawTime.test(d.value) && !allowed(d))
+    expect(bad.map(where)).toEqual([])
+  })
+
+  it('transitions name their properties and take their timing from the tokens', () => {
+    const bad: string[] = []
+    for (const { file, text } of files) {
+      text.split(/\r?\n/).forEach((line, i) => {
+        const include = line.match(/@include transition\((.*)\)/)
+        if (include && (!include[1].trim() || /(^|[\s,(])\d*\.?\d+m?s\b/.test(include[1]))) bad.push(`${file}:${i + 1} ${line.trim()}`)
+        if (/transition(-property)?\s*:\s*all\b/.test(line)) bad.push(`${file}:${i + 1} ${line.trim()}`)
+      })
+    }
+    expect(bad).toEqual([])
+  })
 })
 
 describe('icon sizes in templates', () => {

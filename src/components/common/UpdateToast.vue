@@ -30,29 +30,23 @@ async function onUpdateClick() {
 </template>
 
 <style lang="scss" scoped>
-/* .toast / .toast-text / .toast-actions are global (styles/_content.scss). */
-.toast {
-  bottom: 24px;
-}
-
-@include laptop() {
-  .toast {
-    bottom: 84px;
-  }
-}
-
-.actions .btn {
+/* .toast / .toast-text / .toast-actions are global (styles/_content.scss);
+   App.vue mounts this inside the bottom .toast-stack, which positions it. */
+.toast-actions .btn {
   padding: 8px 14px;
   white-space: nowrap;
 }
 
-.toast-enter-active,
-.toast-leave-active {
-  @include transition();
+.toast-enter-active {
+  @include transition((transform, opacity), var(--dur-base), var(--ease-spring));
 }
-.toast-enter-from,
-.toast-leave-to {
+.toast-leave-active {
+  @include transition((transform, opacity), var(--dur-fast), var(--ease-exit));
+}
+/* .toast. in front: beats the stack's `.toast-stack .toast { transform: none }`. */
+.toast.toast-enter-from,
+.toast.toast-leave-to {
   opacity: 0;
-  transform: translateX(-50%) translateY(12px);
+  transform: translateY(12px);
 }
 </style>

@@ -57,7 +57,7 @@ const hasExpandable = computed(() => props.rows.some((r) => r.children?.length))
 .rank-item-move,
 .rank-item-enter-active,
 .rank-item-leave-active {
-  @include transition();
+  @include transition((transform, opacity), var(--dur-base));
 }
 .rank-item-enter-from,
 .rank-item-leave-to {

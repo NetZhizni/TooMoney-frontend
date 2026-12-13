@@ -187,14 +187,14 @@ function pct(amount: number, of: number): number {
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   cursor: pointer;
-  @include transition();
+  @include transition((background-color, color));
 
   @include hover() {
     background: var(--surface-2);
   }
 
   :deep(svg) {
-    @include transition(transform, 0.25s);
+    @include transition(transform, var(--dur-base));
   }
 }
 
@@ -208,9 +208,7 @@ function pct(amount: number, of: number): number {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition:
-    grid-template-rows 0.25s ease-in-out,
-    opacity 0.25s ease-in-out;
+  transition: grid-template-rows var(--dur-base) var(--ease-standard), opacity var(--dur-base) var(--ease-standard);
 }
 
 .rank-sub.open {

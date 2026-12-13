@@ -29,6 +29,8 @@ const props = withDefaults(
     muted?: boolean
     /** 0..100 spend-vs-budget %, or null/undefined when no budget is set yet (renders a plain icon instead). */
     pct?: number | null
+    /** Share (0..1) of the period gone by, marked on the fill (see BudgetFillIcon.vue); only with `pct`. */
+    pace?: number | null
   }>(),
   { size: 56 },
 )
@@ -38,7 +40,7 @@ const ringSize = computed(() => props.size + 4)
 
 <template>
   <div class="category-icon" :style="{ width: `${ringSize}px`, height: `${ringSize}px`, borderColor: color }">
-    <BudgetFillIcon v-if="pct != null" :icon="icon" :color="color" :pct="pct" :size="size" />
+    <BudgetFillIcon v-if="pct != null" :icon="icon" :color="color" :pct="pct" :pace="pace" :size="size" />
     <IconCircle v-else :icon="icon" :color="color" :muted="muted" :size="size" />
   </div>
 </template>

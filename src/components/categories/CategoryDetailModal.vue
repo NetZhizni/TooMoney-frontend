@@ -10,6 +10,7 @@ import { useSettingsStore } from '../../stores/settings'
 import { useTransactionsStore } from '../../stores/transactions'
 import { useAmountInBase } from '../../composables/useAmountInBase'
 import { useCategoryBudgets } from '../../composables/useCategoryBudgets'
+import { useCountUp } from '../../composables/useCountUp'
 import { budgetProgress, monthKey, monthKeyFromTimestamp } from '../../utils/budget'
 import { formatMoney } from '../../utils/format'
 import { resolveCategoryCurrency } from '../../utils/currencies'
@@ -51,6 +52,9 @@ const categoryBudgets = useCategoryBudgets(baseCurrency)
 
 const children = computed(() => (props.category ? categories.childrenOf(props.category.id, true) : []))
 const total = computed(() => (props.category ? props.totals[props.category.id] ?? 0 : 0))
+// Counts to the period's new total (swiping the period, an operation added
+// from here); another category's opens on its own figure.
+const animatedTotal = useCountUp(total, { subject: () => props.category?.id })
 
 /** This category and every subcategory under it — what its rolled-up totals count. */
 const ownIds = computed(() => new Set(props.category ? [props.category.id, ...children.value.map((c) => c.id)] : []))
@@ -174,7 +178,7 @@ const remainingLabel = computed(() => {
           <IconCircle :icon="category.icon" :color="category.color" :size="64" />
           <div class="detail-head-text">
             <span class="detail-name">{{ category.name }}</span>
-            <span class="detail-amount" :style="{ color: category.color }">{{ formatMoney(total, currency) }}</span>
+            <span class="detail-amount" :style="{ color: category.color }">{{ formatMoney(animatedTotal, currency) }}</span>
             <span v-if="currencyBreakdownLabel" class="detail-meta">{{ currencyBreakdownLabel }}</span>
           </div>
         </div>
@@ -319,7 +323,7 @@ const remainingLabel = computed(() => {
   border-radius: var(--radius-sm);
   cursor: pointer;
   text-align: left;
-  @include transition();
+  @include transition(background-color);
 
   @include hover() {
     background: var(--surface-2);

@@ -55,6 +55,15 @@ export default defineConfig({
           { src: '/pwa-maskable-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
           { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // A long press on the installed app's icon (Android, desktop Chrome/Edge;
+        // iOS ignores them). OperationsDataView.vue opens what `action` names
+        // (see utils/launchAction.ts). The manifest isn't localized, hence uk.
+        // Icons: a white @mdi/svg glyph on the theme color, 96x96.
+        shortcuts: [
+          { name: 'Нова витрата', short_name: 'Витрата', url: '/operations?action=expense', icons: [{ src: '/shortcut-expense-96.png', sizes: '96x96', type: 'image/png' }] },
+          { name: 'Новий дохід', short_name: 'Дохід', url: '/operations?action=income', icons: [{ src: '/shortcut-income-96.png', sizes: '96x96', type: 'image/png' }] },
+          { name: 'Сканувати чек', short_name: 'Чек', url: '/operations?action=scan', icons: [{ src: '/shortcut-scan-96.png', sizes: '96x96', type: 'image/png' }] },
+        ],
       },
       workbox: {
         // registerType 'prompt' leaves `skipWaiting` off by default (correct —

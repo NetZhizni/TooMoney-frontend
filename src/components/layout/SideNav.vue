@@ -78,7 +78,7 @@ function onTabClick(tab: (typeof tabs)[number]) {
   text-decoration: none;
   font-size: var(--fs-body);
   font-weight: 500;
-  @include transition();
+  @include transition((transform, background-color, color));
 
   @include hover() {
     background: var(--surface-2);

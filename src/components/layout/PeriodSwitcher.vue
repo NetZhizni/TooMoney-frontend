@@ -75,7 +75,7 @@ const periodLabel = computed(() => labelOf(period.granularity, period))
   display: flex;
   align-items: center;
   justify-content: center;
-  @include transition();
+  @include transition(transform);
 }
 
 .chevron:active {
@@ -96,7 +96,7 @@ const periodLabel = computed(() => labelOf(period.granularity, period))
   color: var(--text-primary);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  @include transition();
+  @include transition((transform, background-color, color));
 }
 
 .period-pill:active {

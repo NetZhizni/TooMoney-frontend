@@ -415,6 +415,37 @@
   flex-shrink: 0;
 }
 
+/* The bottom toasts (ActionToast, UpdateToast) share one fixed column in
+   App.vue, so two at once stack 8px apart instead of covering each other.
+   Inside it a toast is an ordinary block; the column does the positioning. */
+.toast-stack {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.toast-stack .toast {
+  position: relative;
+  left: auto;
+  transform: none;
+  width: 100%;
+  pointer-events: auto;
+}
+
+@include laptop() {
+  .toast-stack {
+    // Above .bottom-nav, like the FAB (see .fab-row in _buttons.scss).
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* ---------- Misc ---------- */
 .muted {
   color: var(--text-muted);

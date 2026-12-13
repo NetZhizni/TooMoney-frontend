@@ -91,9 +91,14 @@ export function useSyncedCollection<T extends { id: string }>(entity: SyncableEn
     await putAndQueue(entity, useAuthStore().uid, [record])
   }
 
-  /** Optimistic local delete + queue for the API, atomically (see deleteAndQueue). */
-  async function removeLocal(id: string): Promise<void> {
-    await deleteAndQueue(entity, useAuthStore().uid, [id])
+  /**
+   * Optimistic local delete + queue for the API, atomically (see deleteAndQueue).
+   * `ownerId`: whose queue it goes to — the signed-in profile unless a
+   * deferred delete (stores/transactions.ts's removeWithUndo) captured it
+   * earlier, so it lands in the right queue even after a sign-out.
+   */
+  async function removeLocal(id: string, ownerId: string | null = useAuthStore().uid): Promise<void> {
+    await deleteAndQueue(entity, ownerId, [id])
   }
 
   /**

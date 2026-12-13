@@ -7,6 +7,7 @@ import { newId } from '../utils/id'
 import { convertLatestOrNull, ratesRevision } from '../db/exchangeRates'
 import { accountDelta } from '../utils/balanceHistory'
 import { roundMoney } from '../utils/money'
+import { sortByFamilyOrder } from '../utils/joinOrder'
 import { useAuthStore } from './auth'
 import { useViewAsStore } from './viewAs'
 import { useSettingsStore } from './settings'
@@ -35,13 +36,16 @@ export const useAccountsStore = defineStore('accounts', () => {
   const authStore = useAuthStore()
   const viewAs = useViewAsStore()
   const collection = useSyncedCollection<Account>('accounts', async () => {
-    // 'all' mode (viewAs.effectiveUid === null): every family member's accounts, unfiltered.
-    const rows =
-      viewAs.mode === 'all'
-        ? await db.accounts.toArray()
-        : viewAs.effectiveUid
-          ? await db.accounts.where('ownerId').equals(viewAs.effectiveUid).toArray()
-          : []
+    // 'all' mode (viewAs.effectiveUid === null): every family member's
+    // accounts, grouped by owner in the "View as" list's order (mine first,
+    // then the others by when they joined). Reading db.users here too makes
+    // the liveQuery re-sort once the family directory arrives or changes.
+    if (viewAs.mode === 'all') {
+      const rows = await db.accounts.toArray()
+      const directory = await db.users.toArray()
+      return sortByFamilyOrder(rows, authStore.uid, directory)
+    }
+    const rows = viewAs.effectiveUid ? await db.accounts.where('ownerId').equals(viewAs.effectiveUid).toArray() : []
     return rows.sort((a, b) => a.order - b.order)
   })
 
@@ -67,8 +71,10 @@ export const useAccountsStore = defineStore('accounts', () => {
 
   /** Whether this account has ANY operation against it (as source or destination) — see the server-side twin in AccountModel/upsertAccount.js, which enforces this for real. */
   async function hasTransactions(id: string): Promise<boolean> {
-    const count = await db.transactions.where('accountId').equals(id).or('toAccountId').equals(id).count()
-    return count > 0
+    const ids = await db.transactions.where('accountId').equals(id).or('toAccountId').equals(id).primaryKeys()
+    // One just deleted (still inside its undo window, see transactions.removeWithUndo) no longer counts.
+    const hidden = useTransactionsStore().hiddenIds
+    return ids.some((txId) => !hidden.has(txId))
   }
 
   async function update(id: string, patch: Partial<Account>): Promise<void> {

@@ -259,7 +259,7 @@ useECharts(chartEl, option)
 
 .chart-fade-enter-active,
 .chart-fade-leave-active {
-  @include transition();
+  @include transition(opacity);
 }
 .chart-fade-enter-from,
 .chart-fade-leave-to {

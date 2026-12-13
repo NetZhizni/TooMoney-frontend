@@ -46,6 +46,7 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
           {{ typeLabel }}
           <MdiIcon v-if="!account.includeInTotal" name="mdiEyeOffOutline" :size="13" color="var(--text-muted)" />
         </span>
+        <span v-if="account.note" class="row-note account-note">{{ account.note }}</span>
       </div>
       <!-- Same stacked layout as a cross-currency operation's second amount (OperationsDataView.vue's .row-amount-col). -->
       <span class="row-amount-col">
@@ -100,6 +101,11 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
 
 .row-amount.negative {
   color: var(--expense);
+}
+
+/* One line in the list, so a long note doesn't stretch the card; the account sheet shows it in full. */
+.account-note {
+  @include lineClamp(1);
 }
 
 /* Wraps onto its own line under the icon, name and amount (flex-basis: 100%). */

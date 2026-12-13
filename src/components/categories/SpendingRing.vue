@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useChartColors } from '../../composables/useChartColors'
 import { useECharts } from '../../composables/useECharts'
 import { formatMoney, formatMoneyApprox } from '../../utils/format'
+import { motionMs } from '../../utils/motion'
 import { t } from '../../i18n'
 import type { EChartsOption } from 'echarts'
 
@@ -49,7 +50,7 @@ const sliceData = computed(() =>
 
 const option = computed<EChartsOption>(() => ({
   backgroundColor: 'transparent',
-  animationDuration: 400,
+  animationDuration: motionMs(400),
   series: [
     {
       type: 'pie',

@@ -146,6 +146,7 @@ const viewingLabel = computed(() => {
     :open="showCurrencyPicker"
     :selected="settings.baseCurrency"
     :title="t('layout.header.currencyModalTitle')"
+    show-rates
     @close="showCurrencyPicker = false"
     @select="settings.setBaseCurrency"
   />
@@ -202,7 +203,7 @@ const viewingLabel = computed(() => {
 .avatar-track {
   position: absolute;
   inset: 0;
-  @include transition(transform, 0.2s, ease-out);
+  @include transition(transform, var(--dur-base));
 }
 
 .avatar-btn.dragging .avatar-track {
@@ -221,7 +222,7 @@ const viewingLabel = computed(() => {
 .avatar-slide-up-leave-active,
 .avatar-slide-down-enter-active,
 .avatar-slide-down-leave-active {
-  @include transition(transform, 0.24s, ease-out);
+  @include transition(transform, var(--dur-base));
 }
 
 .avatar-slide-up-enter-from,
@@ -302,7 +303,7 @@ const viewingLabel = computed(() => {
   padding: 2px 6px;
   width: 100%;
   min-width: 0;
-  @include transition();
+  @include transition(transform);
 }
 
 .balance:active {

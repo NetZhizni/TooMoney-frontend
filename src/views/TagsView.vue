@@ -118,7 +118,7 @@ function handleDeleteRequest() {
   padding: 12px 14px;
   box-shadow: var(--shadow-sm);
   cursor: pointer;
-  @include transition();
+  @include transition(transform);
 }
 .tag-row:active {
   transform: scale(var(--press-scale));

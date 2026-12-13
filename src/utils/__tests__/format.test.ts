@@ -149,6 +149,26 @@ describe('currencyDisplayText', () => {
   })
 })
 
+describe('rates', () => {
+  const nbsp = ' '
+
+  it('rateUnit is the fewest of 1, 10, 100, … that bring a rate to at least 1', () => {
+    expect(format.rateUnit(47.12)).toBe(1)
+    expect(format.rateUnit(1)).toBe(1)
+    expect(format.rateUnit(0.27)).toBe(10)
+    expect(format.rateUnit(0.1)).toBe(10)
+    expect(format.rateUnit(0.0016)).toBe(1000)
+    expect(format.rateUnit(0.0000625)).toBe(100000)
+  })
+
+  it('formatRate quotes per `unit`, grouped like any number', () => {
+    const symbol = (currency: string) => uncachedCurrencyText(currency, 'uk-UA', 'narrowSymbol')
+    const thousand = new NativeNumberFormat('uk-UA').format(1000)
+    expect(format.formatRate(46.66667, 'EUR', 'UAH')).toBe(`1${nbsp}${symbol('EUR')} = 46,6667${nbsp}${symbol('UAH')}`)
+    expect(format.formatRate(0.0016123, 'VND', 'UAH', 1000)).toBe(`${thousand}${nbsp}${symbol('VND')} = 1,6123${nbsp}${symbol('UAH')}`)
+  })
+})
+
 describe('date labels', () => {
   const monthDates = Array.from({ length: 12 }, (_, i) => new Date(2020, i, 1))
   const weekdayDates = Array.from({ length: 7 }, (_, i) => new Date(2020, 0, 5 + i))

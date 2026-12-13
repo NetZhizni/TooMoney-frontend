@@ -368,7 +368,7 @@ function confirm() {
   color: var(--text-secondary);
   border-radius: 50%;
   cursor: pointer;
-  @include transition();
+  @include transition(transform);
 
   &:active {
     transform: scale(var(--press-scale));
@@ -425,7 +425,7 @@ function confirm() {
 
 .cal-weeks--week .cal-week {
   cursor: pointer;
-  @include transition();
+  @include transition(background-color);
 
   @include hover() {
     background: var(--surface-2);
@@ -460,7 +460,7 @@ button.cal-day {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  @include transition();
+  @include transition((background-color, color));
 }
 
 button.cal-day {
@@ -517,7 +517,7 @@ button.cal-day.selected:hover .cal-num {
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
-  @include transition();
+  @include transition((transform, background-color, color));
 
   &:active {
     transform: scale(var(--press-scale));

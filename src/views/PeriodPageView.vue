@@ -1,31 +1,49 @@
 <script setup lang="ts">
-  import { nextTick, onUnmounted, ref } from 'vue'
+  import { computed, nextTick, onUnmounted, ref } from 'vue'
   import PeriodSwitcher from '../components/layout/PeriodSwitcher.vue'
   import { usePeriodStore } from '../stores/period'
   import {
     registerPeriodNavigator,
     type PeriodTransitionDirection,
   } from '../composables/usePeriodTransition'
+  import { DUR_BASE_MS, DUR_FAST_MS, DUR_SLOW_MS, prefersReducedMotion } from '../utils/motion'
+  import { pushSample, releaseVelocity, rubberBand, swipeCommit, type Sample } from '../utils/gesture'
+  import { haptic } from '../utils/haptics'
 
   const period = usePeriodStore()
 
   // Swipe left/right over the page content switches the period (like paging
   // through a gallery: swipe left brings in the next period, swipe right
-  // brings back the previous one). Only fires once the gesture is clearly
-  // horizontal (past both the distance threshold and the vertical drift) so
-  // it never hijacks normal vertical scrolling.
+  // brings back the previous one). The content follows the finger once the
+  // gesture is clearly horizontal (past a small distance and dominantly
+  // sideways), so it never hijacks normal vertical scrolling. On release it
+  // pages when it travelled far enough or was a quick flick (see
+  // utils/gesture.ts's swipeCommit), and springs back otherwise.
   const SWIPE_THRESHOLD = 60
+  // How far (px) the content gives under the finger when there's nowhere to page to ('all').
+  const DEAD_END_GIVE = 40
   let touchStartX = 0
   let touchStartY = 0
+  let samples: Sample[] = []
+  let contentWidth = 0
   // Locked true for the rest of the current gesture as soon as it reads as a
   // horizontal swipe (see onTouchMove) — lets onTouchMove tell a real swipe
   // apart from an ordinary vertical scroll without redoing the "how
   // horizontal is this" math on every move.
   let isSwiping = false
 
+  // The finger's horizontal offset while it drags the content.
+  const dragX = ref(0)
+  const dragging = ref(false)
+  // True while the content springs back after a swipe that didn't page.
+  const settling = ref(false)
+  let settleTimer: ReturnType<typeof setTimeout> | null = null
+
   function onTouchStart(e: TouchEvent) {
     touchStartX = e.touches[0].clientX
     touchStartY = e.touches[0].clientY
+    samples = [{ pos: touchStartX, time: e.timeStamp }]
+    contentWidth = contentEl.value?.offsetWidth || window.innerWidth
     isSwiping = false
   }
 
@@ -41,7 +59,7 @@
   // further touchmove of this gesture keeps the browser from ever starting
   // that native pan in the first place.
   function onTouchMove(e: TouchEvent) {
-    if (period.granularity === 'all') return
+    if (navigating.value) return // the content belongs to the slide until it lands
     const touch = e.touches[0]
     const dx = touch.clientX - touchStartX
     const dy = touch.clientY - touchStartY
@@ -49,18 +67,60 @@
       if (Math.abs(dx) < 10) return // too little movement yet to tell swipe from scroll
       if (Math.abs(dx) < Math.abs(dy) * 1.5) return // reads as a vertical scroll — let the browser handle it natively
       isSwiping = true
+      dragging.value = true
+      settling.value = false
     }
     e.preventDefault()
+    pushSample(samples, { pos: touch.clientX, time: e.timeStamp })
+    // No prev/next in 'all' (mirrors the hidden chevrons): the content only gives a little.
+    dragX.value = period.granularity === 'all' ? rubberBand(dx, DEAD_END_GIVE) : dx
   }
 
   function onTouchEnd(e: TouchEvent) {
-    if (period.granularity === 'all') return // no prev/next in this granularity — mirrors the hidden chevrons
+    if (!isSwiping) return
+    isSwiping = false
+    dragging.value = false
     const touch = e.changedTouches[0]
     const dx = touch.clientX - touchStartX
-    const dy = touch.clientY - touchStartY
-    if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    navigate(dx < 0 ? 'next' : 'prev')
+    pushSample(samples, { pos: touch.clientX, time: e.timeStamp })
+    const commit = period.granularity === 'all' ? 0 : swipeCommit(dx, releaseVelocity(samples), { distance: SWIPE_THRESHOLD })
+    if (!commit) return settle()
+    haptic('tick')
+    // Adds the exit class before the offset goes back to 0 in this same tick,
+    // so the exit slide carries on from where the finger let go.
+    navigate(commit < 0 ? 'next' : 'prev')
+    dragX.value = 0
   }
+
+  function onTouchCancel() {
+    if (!isSwiping) return
+    isSwiping = false
+    dragging.value = false
+    settle()
+  }
+
+  /** Springs the content back to rest after a swipe that didn't page. */
+  function settle() {
+    if (settleTimer) clearTimeout(settleTimer)
+    settling.value = true
+    dragX.value = 0
+    settleTimer = setTimeout(() => {
+      settling.value = false
+      settleTimer = null
+    }, DUR_SLOW_MS)
+  }
+
+  // Passed as custom properties and data attributes, never through :class:
+  // runSlide() below drives the slide classes with classList, and a :class
+  // binding that changes rewrites className and wipes them out.
+  const contentStyle = computed(() =>
+    dragX.value
+      ? {
+          '--swipe-x': `${dragX.value}px`,
+          '--swipe-fade': String(1 - Math.min(0.5, Math.abs(dragX.value) / (contentWidth || 1))),
+        }
+      : undefined,
+  )
 
   // ---------- Slide transition ----------
   // Same animation for a swipe, the chevron clicks (PeriodSwitcher.vue emits
@@ -76,8 +136,8 @@
   // <Transition> would force an unwanted remount (losing scroll/select-mode
   // state, flashing the Teleport-ed FAB in OperationsDataView.vue) just to get
   // an enter/leave hook.
-  const SLIDE_OUT_MS = 160
-  const SLIDE_IN_MS = 220
+  const SLIDE_OUT_MS = DUR_FAST_MS
+  const SLIDE_IN_MS = DUR_BASE_MS
 
   const contentEl = ref<HTMLElement | null>(null)
   const navigating = ref(false)
@@ -89,7 +149,8 @@
   async function runSlide(direction: PeriodTransitionDirection, mutate: () => void) {
     if (navigating.value) return
     const el = contentEl.value
-    if (!el) {
+    // Less motion asked for: the period just changes.
+    if (!el || prefersReducedMotion()) {
       mutate()
       return
     }
@@ -120,7 +181,10 @@
   }
 
   const unregisterPeriodNavigator = registerPeriodNavigator(runSlide)
-  onUnmounted(unregisterPeriodNavigator)
+  onUnmounted(() => {
+    unregisterPeriodNavigator()
+    if (settleTimer) clearTimeout(settleTimer)
+  })
 </script>
 
 <template>
@@ -131,11 +195,15 @@
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
       @touchend="onTouchEnd"
+      @touchcancel="onTouchCancel"
     >
       <div
         ref="contentEl"
         class="view-scroll-content"
-        :class="{ 'is-navigating': navigating }"
+        :style="contentStyle"
+        :data-navigating="navigating || undefined"
+        :data-dragging="dragging || undefined"
+        :data-settling="settling || undefined"
       >
         <RouterView />
       </div>
@@ -152,10 +220,29 @@
 }
 
 .view-scroll-content {
-  transition: transform 0.22s ease-out, opacity 0.22s ease-out;
+  transition: transform var(--dur-base) var(--ease-standard), opacity var(--dur-base) var(--ease-standard);
 }
 
-.view-scroll-content.is-navigating {
+/* --swipe-x / --swipe-fade: the finger's offset (see contentStyle). Only
+   while a swipe is under way: at rest the content carries no transform, so it
+   isn't a containing block or a layer of its own. */
+.view-scroll-content[data-dragging],
+.view-scroll-content[data-settling] {
+  transform: translateX(var(--swipe-x, 0px));
+  opacity: var(--swipe-fade, 1);
+}
+
+/* Follows the finger 1:1. */
+.view-scroll-content[data-dragging] {
+  transition: none;
+}
+
+/* Springs back after a swipe that didn't page. */
+.view-scroll-content[data-settling] {
+  transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-base) var(--ease-standard);
+}
+
+.view-scroll-content[data-navigating] {
   /* Blocks taps on rows/buttons mid-slide instead of letting a stray tap
      land on content that's still animating into place. */
   pointer-events: none;
@@ -163,8 +250,8 @@
 
 .view-scroll-content.slide-exit-next,
 .view-scroll-content.slide-exit-prev {
-  transition-duration: 0.16s;
-  transition-timing-function: ease-in;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-exit);
 }
 .view-scroll-content.slide-exit-next {
   transform: translateX(-100%);
