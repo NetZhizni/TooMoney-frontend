@@ -10,3 +10,5 @@ dev-dist
 .env.local
 .env.local.example
 README.md
+docs
+scripts

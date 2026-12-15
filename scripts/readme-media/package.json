@@ -1,0 +1,13 @@
+{
+  "name": "toomoney-readme-media",
+  "private": true,
+  "description": "Captures the README screenshots and animations from a running build of the app",
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.63.0",
+    "sharp": "^0.35.6"
+  }
+}

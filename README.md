@@ -1,116 +1,225 @@
-# TooMoney — frontend
+<div align="center">
 
-Family finance tracker (Vue 3 + TypeScript + Vite). Ported from an earlier
-prototype, with Firestore replaced end-to-end by the `backend/` Express/
-PostgreSQL API — Firebase is used **only** for Google sign-in now.
+<img src="public/favicon.svg" width="84" alt="TooMoney logo">
 
-The build itself carries no Firebase project, no backend URL, and no other
-per-deployment secret: which server (if any) a device talks to is chosen
-inside the app itself (see "Connecting to a server" below), so one static
-build/Docker image works for anyone self-hosting it.
+# TooMoney
 
-## Stack
+**A family finance tracker that keeps working offline.**
 
-- **Vue 3** (`<script setup>`) + **Vue Router** + **Pinia** (setup stores, one per entity).
-- **Dexie (IndexedDB)** — the full local mirror of every entity (`src/db/schema.ts`), not just a cache: every read/write in the app goes through Dexie, never directly through the network. This is what makes the app offline-first.
-- **`src/db/sync/`** — the sync engine, imported as one module (`db/sync`, see its `index.ts`): `outbox.ts` pushes a Dexie-backed outbox of pending writes to the API, `pull.ts` pulls deltas (`?since=`) back into Dexie, `orchestrator.ts` decides when (on sign-in, on coming back to the app, on regaining connectivity, shortly after a local change, and on a timer that runs every 15s while there's activity and backs off to 1min — only while the app is visible), `issues.ts` keeps the changes the server refused, `clock.ts` stamps changes on the server's clock and `lock.ts` keeps two tabs from running the same job. A no-op in local mode (see below) — every push/pull bails out early via `hasConfiguredServer()` (`src/config/serverConfig.ts`).
-- **vite-plugin-pwa** — offline app-shell (service worker); the data layer's offline story is the sync engine above, not the SW.
-- **firebase/auth** only (no `firebase/firestore` anywhere) for Google sign-in — lazily initialized at runtime (`src/firebase.ts`) once a server's config is known, rather than from a build-time project.
+Accounts, spending, budgets, receipts and recurring payments for the whole family.<br>
+Everything is saved on your device first and syncs with your own server when there is a connection.
 
-## Setup
+[**Try it in your browser →**](https://toomoney.web.app) &nbsp;·&nbsp; [Self-host](#self-hosting) &nbsp;·&nbsp; [Develop](#development) &nbsp;·&nbsp; [What's new](CHANGELOG.md) &nbsp;·&nbsp; [Українською](README.uk.md)
+
+[![Version](https://img.shields.io/github/v/tag/NetZhizni/TooMoney-frontend?label=version&sort=semver)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8)
+![Languages](https://img.shields.io/badge/languages-21-2a78d6)
+![Vue 3](https://img.shields.io/badge/Vue-3-42b883)
+
+<img src="docs/media/en/hero.png" alt="TooMoney on a phone: spending by category, the transaction list, the monthly budget and the overview, in light and dark themes" width="100%">
+
+</div>
+
+## Why TooMoney
+
+- **Works without a connection.** Every screen reads from a database on your device, so adding an expense on a plane, in a basement shop or with a weak signal is instant. Changes sync when the network comes back.
+- **Made for a family.** Each person keeps their own accounts and cards. Anyone can look at another member's money (read-only) or at the whole family at once.
+- **Any currency.** Accounts, categories and budgets each have their own currency. Amounts are converted at the day's rate when they're shown, and no conversion is ever stored.
+- **Your data stays yours.** No ads, no analytics, no third-party account. Use it fully offline in one browser, or run your own server for the family.
+
+## See it in action
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Add an expense in seconds
+
+Tap a category, type the amount (the keypad does the arithmetic, so `120 + 65` is fine) and add a note. The donut and the totals update right away.
+
+<img src="docs/media/en/add-expense.gif" alt="Adding a 185 UAH restaurant expense with the keypad and a note" width="300">
+
+</td>
+<td width="50%" valign="top">
+
+### The family, one tap away
+
+Look at your partner's accounts and spending, read-only, or at everyone together. Swiping the avatar up or down switches without opening the list.
+
+<img src="docs/media/en/family.gif" alt="Switching the view to another family member and then to the whole family" width="300">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### Five views of your money
+
+Accounts, transactions, categories, budget and overview, for a day, a week, a month, a year or all time.
+
+<img src="docs/media/en/tour.gif" alt="A tour of the transactions, budget, overview, accounts and categories pages" width="300">
+
+</td>
+<td width="50%" valign="top">
+
+### Icons that find themselves
+
+Thousands of icons and brand logos. Search works in all 21 languages of the app, so typing «кава» finds coffee icons and the Starbucks logo even in English.
+
+<img src="docs/media/en/icons.gif" alt="Searching icons in Ukrainian and picking the Netflix logo for a new account" width="300">
+
+</td>
+</tr>
+</table>
+
+## Screenshots
+
+| Transactions | Overview | Categories (dark) | Budget (dark) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/en/transactions.png" width="200" alt="Transaction list with a receipt and tags"> | <img src="docs/media/en/overview.png" width="200" alt="Overview with income, expenses and savings rate"> | <img src="docs/media/en/categories-dark.png" width="200" alt="Spending by category in the dark theme"> | <img src="docs/media/en/budget-dark.png" width="200" alt="Monthly budget in the dark theme"> |
+| **Savings goals** | **Calculator keypad** | **Recurring payments** | **View as** |
+| <img src="docs/media/en/accounts.png" width="200" alt="Savings accounts with goal progress"> | <img src="docs/media/en/form.png" width="200" alt="New transaction form with 120 + 65 typed on the keypad"> | <img src="docs/media/en/recurring.png" width="200" alt="Recurring payments awaiting confirmation and the month-end forecast"> | <img src="docs/media/en/family.png" width="200" alt="Choosing which family member to view"> |
+
+<details>
+<summary><b>On a desktop</b></summary>
+<br>
+<img src="docs/media/en/desktop.png" alt="TooMoney in a desktop browser with the side navigation">
+</details>
+
+## Features
+
+**Accounts and transactions**
+- Regular accounts, savings with a goal and a target date, and loans or money lent. Credit limits for cards that can go below zero.
+- Expenses, income and transfers, including between accounts in different currencies and between family members.
+- Categories with subcategories, tags across categories, notes, search across all time and filters.
+- A calculator keypad, and a second amount when the category's currency differs from the account's.
+- Deleted something by mistake? Undo brings it back.
+
+**Receipts**
+- Photograph a receipt and its lines are grouped into operations by category. The scan can also suggest new categories. *(Needs a server with a Gemini API key.)*
+- A receipt in another currency keeps its own total and what your card was actually charged. Change given back into another account and parts paid with bonuses or a second card stay with the receipt.
+- Operations entered by hand can be merged into a receipt later.
+
+**Planning**
+- Monthly budgets per category, each in its own currency, with a pace hint ("ahead of plan") and one-tap copy from the previous month.
+- Recurring payments are booked automatically, or wait for you to confirm each one. A forecast shows the balance at the end of the month.
+
+**Insight**
+- A spending donut, daily and monthly charts, averages, the savings rate and a comparison with the previous period.
+- Balance history for every account.
+
+**Comfort**
+- 21 languages, light and dark themes, your own number, date and currency formats.
+- Material Design Icons and Simple Icons brand logos, with search in every language.
+- Installable as an app on Android, iOS and desktop, with home-screen shortcuts for a new expense, income or receipt scan.
+
+**Your data**
+- Offline mode: no server and no sign-in, everything stays in this browser.
+- Server mode: sync between devices and family members through your own backend, with Google sign-in.
+- JSON backups (yours or the whole family's) and CSV export.
+
+## Try it
+
+1. Open **[toomoney.web.app](https://toomoney.web.app)**.
+2. Pick a language and your main currency.
+3. Choose **Work offline, without a server**, then **Start with a clean slate**.
+
+Nothing leaves your browser in this mode: there's no account and no server. Only exchange rates are downloaded, from the free [currency-api](https://github.com/fawazahmed0/exchange-api). To look around with sample data, open Settings → Manage data → **Add demo data**. To keep the app on your phone, use **Install app** or **Add to Home Screen** in the browser menu.
+
+## Self-hosting
+
+A server adds sync between devices, the family and receipt scanning. It takes three parts:
+
+| Part | What it is |
+| --- | --- |
+| **This app** | A static PWA served by nginx: `ghcr.io/netzhizni/toomoney-frontend`. It forwards `/api` to the backend. |
+| **[Backend](https://github.com/NetZhizni/TooMoney-backend)** | Express and PostgreSQL: `ghcr.io/netzhizni/toomoney-backend`. Runs its database migrations on start. |
+| **Firebase project** | Used only for Google sign-in. No data is stored there. |
+
+A minimal `docker-compose.yml`:
+
+```yaml
+services:
+  web:
+    image: ghcr.io/netzhizni/toomoney-frontend:latest
+    ports:
+      - "8080:80"
+    environment:
+      API_UPSTREAM: backend:3100 # where nginx forwards /api (this is the default)
+    depends_on: [backend]
+
+  backend:
+    image: ghcr.io/netzhizni/toomoney-backend:latest
+    env_file: backend.env # PORT=3100, POSTGRES_*, the Firebase service account (GOOGLE_*),
+                          # the Firebase web config (FIREBASE_WEB_*), optionally GEMINI_API_KEY
+    depends_on: [db]
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: toomoney
+      POSTGRES_USER: toomoney
+      POSTGRES_PASSWORD: change-me
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:
+```
+
+The backend's [README](https://github.com/NetZhizni/TooMoney-backend#setup) explains where each variable comes from. Then:
+
+1. Put the app behind HTTPS (any reverse proxy) and add its domain to **Authorized domains** in Firebase Authentication.
+2. Open the app and enter its own address as the server.
+3. Sign in with Google. **The first person to sign in becomes the family's owner.** The owner adds the other members by email in Settings → Family members.
+
+The image has no build-time configuration, so the same image works for every deployment: each device picks its server inside the app. The app also runs on Firebase Hosting (see `.github/workflows/`), and it can be wrapped for Google Play: see [docs/android-twa.md](docs/android-twa.md).
+
+## Development
+
+Needs Node.js 26.14 or newer.
 
 ```bash
 npm install
-npm run dev   # http://localhost:8099, proxies /api -> http://localhost:3100 (see vite.config.ts)
+npm run dev          # http://localhost:8099, proxies /api to http://localhost:3100
+npm run type-check   # the lint step: strict TypeScript, no ESLint
+npm test             # Vitest, against a real Dexie database in fake-indexeddb
+npm run build
 ```
 
-The backend must be running and migrated first (see `../backend/README.md`,
-including its `FIREBASE_WEB_*` config) — the very first Google sign-in
-against an empty `users` table becomes the family's owner. On first launch
-the app itself asks for the backend's URL (see below); in dev, connecting to
-`http://localhost:8099` (this same origin — Vite's proxy forwards `/api` to
-the backend) works out of the box.
+Without the [backend](https://github.com/NetZhizni/TooMoney-backend) running, choose offline mode on the first screen: every feature except sync, the family and receipt scanning works without it.
 
-## Connecting to a server
+### How it works
 
-There's no `.env.local` Firebase config to fill in anymore. Instead, on
-first launch `views/ServerSetupView.vue` asks for a server URL:
+```mermaid
+flowchart LR
+  UI["Vue 3 pages<br>and components"] --> Stores["Pinia stores"]
+  Stores <--> Dexie[("Dexie / IndexedDB<br>source of truth")]
+  Dexie --> Outbox["Outbox"]
+  Outbox -- "idempotent POSTs" --> API["Express API"]
+  API -- "changes since …" --> Pull["Pull"]
+  Pull --> Dexie
+  API <--> PG[("PostgreSQL")]
+  UI -. "Google sign-in" .-> Firebase["Firebase Auth"]
+```
 
-- Enter a server's address (e.g. `https://money.example.com`, or this
-  origin itself in a bundled single-domain deployment) — the app fetches
-  `GET {url}/api/config/public` (`src/config/serverConfig.ts`), which hands
-  back that server's Firebase web config and whether it supports receipt
-  scanning (`GEMINI_API_KEY` configured — see `../backend/README.md`), then
-  signs in with Google against that project.
-- Or pick **"work offline, without a server"** — see below.
+- The UI never waits on the network: every read and write goes to IndexedDB through [Dexie](https://dexie.org), and a write is queued in an outbox in the same transaction.
+- Records have client-generated UUIDv7 ids, so a record created offline already has its final id. Upserts are idempotent, deletes are soft, and the last edit wins by the server's clock.
+- Amounts are stored in their own currency. Conversions happen when they're displayed, from one cached snapshot of rates per day.
 
-The chosen server is remembered (`localStorage`, plus its config cached for
-offline boot) until changed in Settings → Server, which always wipes this
-device's local Dexie cache and reloads before connecting elsewhere — a
-different server means a different `users` table and usually a different
-Firebase project, so there's no partial migration, only "start over as a
-new device" (any still-unsynced local write gets one best-effort push to
-the outgoing server first).
+More in [docs/architecture.md](docs/architecture.md). UI work follows [DESIGN.md](DESIGN.md).
 
-## Local (fully offline) mode
+## Contributing
 
-Skipping server setup runs the app entirely on-device: a synthetic single-
-user profile (`stores/auth.ts`'s `LOCAL_PROFILE`), no Firebase, no network
-calls at all, no sync, no receipt scanning (that's a backend call) — just
-Dexie. Everything else (accounts, categories, transactions, budgets,
-recurring templates, CSV/JSON export) works the same as in server mode. A
-server can be connected later from Settings without losing the offline
-data already there other than the same wipe described above (export a
-backup first — Settings → Data → Export JSON).
+Bug reports, ideas and pull requests are welcome, in English or Ukrainian. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Translations are a great first contribution: each language is one file in [src/i18n/locales](src/i18n/locales). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-## Offline-first, in short
+The screenshots and animations in this README are generated: [scripts/readme-media](scripts/readme-media) recreates them after UI changes.
 
-- Every entity store (`stores/accounts.ts`, `categories.ts`, `tags.ts`, `transactions.ts`, `budgets.ts`, `templates.ts`, `receipts.ts`) is a thin wrapper around `src/db/useSyncedCollection.ts`: a Dexie `liveQuery` view (reactive, works across tabs) plus `put`/`removeLocal`, which write to Dexie immediately and queue the same change into `db.outbox` for the API.
-- A write never waits on the network — it's visible in the UI (Dexie) instantly, and syncs whenever the sync engine next gets a chance to push.
-- Every pull asks for the family-wide view (`pullEntity(entity, { scope: 'all' })` in `src/db/sync/pull.ts`), so Dexie holds every family member's rows, not just your own. `stores/allAccounts.ts` (and `allTemplates.ts`, `allBudgets.ts`, `allReceipts.ts`) read those whole tables — for cross-profile transfers and account labels — while the profile-scoped stores (accounts, transactions, budgets, receipts) show whoever "View as" (`stores/viewAs.ts`) points at, including "everyone" for the combined family view. This app's trust model is full financial transparency within the family.
-- Recurring templates (`stores/templates.ts`, `src/db/recurring.ts`) are booked on-device: on app start every due occurrence becomes an operation, except for templates set to "confirm each payment", whose due occurrences wait on the Recurring page (`views/RecurringView.vue`, Settings → Recurring payments) to be booked or skipped.
-- `stores/admin.ts` (owner-only, `/admin` route) is the one exception that talks to the API directly with no offline story — user management needs the server's immediate validation and isn't meaningful to queue offline. Unreachable in local mode (see `router/index.ts`'s guard).
+## Acknowledgements
 
-## Android (Google Play) via TWA
+[Material Design Icons](https://pictogrammers.com/library/mdi/), [Simple Icons](https://simpleicons.org) (brand logos are trademarks of their owners), [currency-api](https://github.com/fawazahmed0/exchange-api) for exchange rates, [Apache ECharts](https://echarts.apache.org), [Dexie.js](https://dexie.org), [Vue](https://vuejs.org) and [Vite](https://vite.dev).
 
-The app is already a fully installable PWA (manifest + service worker +
-maskable icons), so the path to Google Play is to wrap it in a **Trusted Web
-Activity** rather than rewrite anything — a TWA renders the site in real
-Chrome, so IndexedDB/Dexie sync, `getUserMedia` receipt capture, and
-clipboard paste all keep working unchanged. No Capacitor/Cordova needed
-unless native-only features (biometric app-lock, OS push notifications,
-home-screen widgets) get planned later — those layer on top of the same Vue
-code without a rewrite either.
+## License
 
-**Prerequisite: pick one canonical HTTPS domain first.** The repo currently
-has two live deploy targets — Firebase Hosting (`toomoney.web.app`,
-auto-deployed by `.github/workflows/firebase-hosting-merge.yml`) and the
-self-hosted Docker/nginx image on your own domain. Whichever one is chosen
-becomes the app's permanent identity in Play Console (Digital Asset Links +
-package name), so it isn't meant to change post-launch.
-
-Once a domain is picked:
-
-1. **Generate the Android package** — easiest via [PWABuilder](https://www.pwabuilder.com)
-   (paste the site URL, no local Android SDK/JDK needed; it can generate a
-   signing key for you) or, if a local Android toolchain is available,
-   `npx @bubblewrap/cli init --manifest=https://<domain>/manifest.webmanifest`.
-2. **Host Digital Asset Links** at `https://<domain>/.well-known/assetlinks.json`
-   with the SHA-256 fingerprint PWABuilder/Bubblewrap prints for the signing
-   key — see `public/.well-known/assetlinks.json` in this repo, which both
-   deploy targets already serve correctly as a static file (nginx's
-   `try_files` and Firebase Hosting's exact-file match both take priority
-   over the SPA catch-all rewrite, so no server config changes are needed).
-   Without this file matching, the TWA falls back to showing a browser
-   address bar instead of a full-screen app.
-3. **Play Console setup**: privacy policy URL, the Data Safety form (this app
-   collects financial data + Google account info, and shares data across
-   family members — answer accordingly), Play App Signing enrollment.
-4. **Content updates ship as normal web deploys** — no store review needed
-   unless the native shell itself (icons, manifest identity, asset links)
-   changes.
-
-## What's gone from the original prototype
-
-- `firebase/firestore`, `firestore.rules`, the Firestore `allowlist` doc — replaced by the backend's `users` table (see `../backend/README.md`'s "Authorization model").
-- Quasar (the previous, unrelated `frontend/` prototype used it) — this app uses its own hand-built component set (`components/common/*`) instead.
+[MIT](LICENSE)

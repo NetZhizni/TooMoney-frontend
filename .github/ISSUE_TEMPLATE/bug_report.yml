@@ -1,0 +1,40 @@
+name: Bug report
+description: Something doesn't work as it should. English or Ukrainian is fine.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Transactions
+        2. Tap …
+        3. See …
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Offline, without a server
+        - With a server (sync)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 153 on Android 16, installed as an app
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Errors from the browser console, the language you use, whether it happens every time.

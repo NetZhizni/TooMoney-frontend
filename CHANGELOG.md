@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [1.2.0] - 2026-12-13
+
+### Added
+- A deleted operation can be brought back: "Undo" stays on screen for 5 seconds before the operation is really deleted.
+- A long press, or a right-click, on an operation opens its actions: edit, duplicate, open the receipt, select, delete.
+- After saving, the operations list scrolls to the operation and highlights it. An operation saved in another period shows a "Go to" button instead. A search result opens the operation in the list.
+- Bottom sheets and the period swipe follow the finger and spring back when let go. Haptic feedback, with a switch in Settings. Animations respect the system's "reduce motion" setting.
+- Budgets: the fill animates, a pace line shows where spending should be by today, "Ahead of plan" when it is below that, and a notice when a budget is exceeded.
+- App shortcuts on the home screen icon: new expense, new income, scan a receipt.
+
+### Changed
+- The base currency picker shows each currency's rate and the date of the rates.
+- In "All" mode, accounts are grouped by family member.
+
+## [1.1.1] - 2026-12-13
+
+### Fixed
+- Dates no longer move back a day when saved in time zones west of Greenwich.
+- Restoring a backup checks the whole file first, downloads the data it is about to replace, and either restores everything or nothing. Large backups are imported much faster.
+- A recurring operation is booked once, even when two devices book it. Due operations are also booked when you come back to the app, not only when it starts.
+- An amount whose exchange rate is missing is no longer counted 1:1: totals that include one are marked with "≈". Rounding no longer shows "-0" or loses a cent.
+- Tapping "Save" or "Confirm" twice no longer saves twice, and a failed save says so. A receipt scan can be cancelled, and a late scan result no longer lands in another receipt.
+- The app no longer hangs on the splash screen when loading fails. A server that can't be reached gets a "Try again" screen instead of the server setup. Changes not yet sent to the server are kept when connecting to one.
+- Security: stricter browser security headers, a new server must use https unless it runs on the same machine or has a `.local` name, CSV exports that spreadsheets can't run as formulas, and signing out clears the data stored on the device.
+- Pinch zoom works again, and focusing a field no longer zooms the page on iPhone. Pop-ups close with Esc and with the Back button.
+- CSV export uses the decimal and list separators of the app's language.
+- The sync window is translated into all 21 languages.
+
+## [1.1.0] - 2026-12-12
+
+### Added
+- A budget can be set in any currency, the category's own by default, and is then measured exactly in that currency ("€500 budget, €380 spent").
+
+### Changed
+- In the operation form, picking another account keeps the category amount and converts only what the account is charged. Switching between expense, income and transfer keeps what was picked for each, so switching back restores it.
+- Typing over a prefilled amount starts a new number instead of adding digits to it. A second amount entered in another currency comes back when that currency is picked again.
+
+## [1.0.0] - 2026-12-09
+
+The first tagged version of the TooMoney web app.
+
+### Added
+- An offline-first family finance tracker, installable as a PWA: accounts, categories with subcategories, tags, transactions and transfers, recurring templates, budgets and savings goals, and receipts. Everything is stored on the device and synced with the server when online. A device can also work without a server.
+- Family profiles: each member keeps their own accounts and operations, and "View as" shows another member (read-only) or the whole family. Swipe the header avatar to switch.
+- Amounts in any currency, converted at the day's rate when shown. Transfers between accounts in different currencies, and operations whose category is in another currency than the account.
+- Receipt scans: the lines are grouped into operations by category, and a category the scan suggests can be created on the spot. A receipt can be in another currency than the paying account, with its printed total and the amount the account was actually charged. Change given back to another account and parts paid from other accounts are kept in the receipt.
+- Statistics by category, compared with the previous calendar period.
+- Icons from Material Design Icons and Simple Icons brand logos, searched in all 21 languages of the app.
+- Backup export and import.
+- A Docker/nginx image that serves the app and proxies `/api` to the backend.
