@@ -1,4 +1,5 @@
 import http from './http'
+import type { ReceiptImages } from '../utils/imageCompress'
 
 /**
  * Один пункт, на які бекенд розбив чек (див. backend/src/services/internal/
@@ -40,9 +41,16 @@ const SCAN_TIMEOUT_MS = 2 * 60_000
 /**
  * POST /api/receipts/scan — надсилає фото чека, повертає розпізнаний
  * чернетковий список операцій (нічого не зберігається на бекенді).
- * `signal` скасовує запит (закрили вікно чи почали інший скан).
+ * Довгий чек іде ще й частинами (`parts`, див. utils/receiptParts.ts), які
+ * бекенд читає замість цілого фото; ціле лишається для серверів, старших за
+ * частини. `signal` скасовує запит (закрили вікно чи почали інший скан).
  */
-export async function scanReceipt(imageBase64: string, mimeType: string, signal?: AbortSignal): Promise<ScanReceiptResult> {
-  const { data } = await http.post<ScanReceiptResult>('/receipts/scan', { image: imageBase64, mimeType }, { timeout: SCAN_TIMEOUT_MS, signal })
+export async function scanReceipt({ whole, parts }: ReceiptImages, signal?: AbortSignal): Promise<ScanReceiptResult> {
+  const body = {
+    image: whole.base64,
+    mimeType: whole.mimeType,
+    ...(parts.length ? { parts: parts.map((part) => ({ image: part.base64, mimeType: part.mimeType })) } : {}),
+  }
+  const { data } = await http.post<ScanReceiptResult>('/receipts/scan', body, { timeout: SCAN_TIMEOUT_MS, signal })
   return data
 }

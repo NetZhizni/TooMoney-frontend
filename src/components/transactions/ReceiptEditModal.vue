@@ -19,8 +19,9 @@ import { useTransactionsStore } from '../../stores/transactions'
 import { useCategoriesStore } from '../../stores/categories'
 import { useSettingsStore } from '../../stores/settings'
 import { usePopupsStore } from '../../stores/popups'
-import { compressImageToBase64 } from '../../utils/imageCompress'
+import { receiptImages } from '../../utils/imageCompress'
 import { scanReceipt, type ScannedOperation } from '../../api/receipts'
+import { scanErrorMessage } from '../../utils/scanErrors'
 import { atomically } from '../../db/sync'
 import { crossRate, resolveSnapshot, snapshotKey, type RateSnapshot } from '../../db/exchangeRates'
 import { dateFromKey, dateKey, dateKeyToTimestamp, formatMoney, formatPercentDelta, formatRate, fullDateLabel } from '../../utils/format'
@@ -196,31 +197,6 @@ interface Draft extends ScannedOperation {
 }
 const scanDrafts = ref<Draft[]>([])
 
-/**
- * Backend business errors carry a stable `.code` (+ optional `.data`, e.g.
- * `retrySeconds`) — see backend's util/gemini.js and services/internal/
- * receipt/scanReceipt.js. `.message` itself is English-only (server logs),
- * so it's never shown to the user; unmapped/unknown codes (an unexpected
- * 500, a Gemini failure with no dedicated copy, …) fall back to the
- * existing generic `receipts.scanFailed`.
- */
-const SCAN_ERROR_MESSAGES: Partial<Record<string, (data: Record<string, unknown> | undefined) => string>> = {
-  RECEIPT_IMAGE_REQUIRED: () => t('receipts.scanErrors.imageRequired'),
-  RECEIPT_UNSUPPORTED_FORMAT: (data) => t('receipts.scanErrors.unsupportedFormat', { format: String(data?.mimeType ?? '') }),
-  RECEIPT_IMAGE_TOO_LARGE: () => t('receipts.scanErrors.imageTooLarge'),
-  RECEIPT_NO_OPERATIONS_DETECTED: () => t('receipts.scanErrors.noOperations'),
-  GEMINI_RATE_LIMITED: (data) =>
-    data?.retrySeconds
-      ? t('receipts.scanErrors.rateLimitedIn', { seconds: String(data.retrySeconds) })
-      : t('receipts.scanErrors.rateLimited'),
-}
-
-function scanErrorMessage(error: unknown): string {
-  const body = (error as { response?: { data?: { code?: string; data?: Record<string, unknown> } } })?.response?.data
-  const toMessage = body?.code ? SCAN_ERROR_MESSAGES[body.code] : undefined
-  return toMessage ? toMessage(body?.data) : t('receipts.scanFailed')
-}
-
 // The scan in flight, if any. Each run (and each close or reopen) moves the
 // sequence on and aborts the request before it: an answer that arrives after
 // the sheet was closed — or reopened for another receipt, maybe an existing
@@ -243,9 +219,9 @@ async function runScan(file: File) {
   phase.value = 'loading'
   errorMessage.value = ''
   try {
-    const { base64, mimeType } = await compressImageToBase64(file)
+    const images = await receiptImages(file)
     if (!isCurrent()) return
-    const result = await scanReceipt(base64, mimeType, abort.signal)
+    const result = await scanReceipt(images, abort.signal)
     if (!isCurrent()) return
     scanAbort = null
     merchant.value = result.merchant ?? ''

@@ -75,6 +75,15 @@ http.interceptors.request.use(async (config) => {
 })
 
 /**
+ * A receipt scan that Gemini failed (backend's util/gemini.js: a 5xx with a
+ * GEMINI_* code) is our backend answering normally about Google's trouble.
+ */
+export function isGeminiError(body: unknown): boolean {
+  const code = (body as { code?: unknown } | null)?.code
+  return typeof code === 'string' && code.startsWith('GEMINI_')
+}
+
+/**
  * A 401 usually means the cached ID token expired mid-session — force a
  * refresh and retry exactly once before giving up (surfacing the error lets
  * the caller fall back to the offline-cached Dexie data either way).
@@ -82,8 +91,9 @@ http.interceptors.request.use(async (config) => {
  * Also doubles as the app's one source of truth for "is the backend online":
  * a 2xx, or a 4xx (the backend rejecting *this* request on purpose — bad
  * input, not found, auth — still means it's up and answering correctly)
- * marks it reachable. A 5xx (the backend answered but is itself erroring —
- * see backend/src/middleware/error.js) or no response at all (network
+ * marks it reachable, as does a failed receipt scan (isGeminiError). A 5xx
+ * (the backend answered but is itself erroring — see
+ * backend/src/middleware/error.js) or no response at all (network
  * error/timeout, or the local-mode short-circuit above) marks it
  * unreachable: `navigator.onLine` alone can't tell you that, it only knows
  * about the device's own network interface, not whether *our* backend is
@@ -97,7 +107,7 @@ http.interceptors.response.use(
   async (error) => {
     // Cancelled on purpose (see api/receipts.ts's scanReceipt): says nothing about the server.
     if (axios.isCancel(error)) return Promise.reject(error)
-    if (error.response && error.response.status < 500) markBackendReachable()
+    if (error.response && (error.response.status < 500 || isGeminiError(error.response.data))) markBackendReachable()
     else markBackendUnreachable()
 
     const original = error.config

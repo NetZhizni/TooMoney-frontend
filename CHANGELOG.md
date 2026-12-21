@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-21
+
+### Fixed
+- Long receipts, such as a screenshot of a receipt from a store's app, are read correctly. The whole receipt was shrunk into one picture, where its text became too small to read and some amounts were misread. A long receipt is now sent in parts, cut between its lines. This needs server version 1.0.2; an older server reads it the old way.
+- When Gemini is overloaded, a failed receipt scan says so, instead of asking for another photo. The server now keeps trying for up to 90 seconds before giving up.
+- A failed receipt scan no longer shows the server as offline in the sync status.
+- A receipt scan that took too long, or couldn't reach the server, says so, instead of asking for another photo.
+- Every way Gemini can fail a receipt scan has a message of its own: the server has no Gemini key or Google rejected it, the server can't reach Gemini, the models it uses are gone and it needs an update, or Gemini's answer was empty or garbled. Problems only the server's administrator can fix say so. Before, most of these asked for another photo.
+
 ## [1.2.1] - 2026-12-21
 
 ### Fixed
