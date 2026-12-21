@@ -60,6 +60,13 @@ server {
     location /api/ {
         set $backend_upstream ${API_UPSTREAM};
         proxy_pass http://$backend_upstream;
+        # nginx's defaults would refuse what the API is built to take: a
+        # receipt scan answers in up to 90 s (the backend's SCAN_DEADLINE_MS,
+        # past the default 60 s read timeout), and a receipt photo or a
+        # family backup can be bigger than the default 1 MB body (the
+        # backend's own limit is express.json's 32mb).
+        proxy_read_timeout 120s;
+        client_max_body_size 32m;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

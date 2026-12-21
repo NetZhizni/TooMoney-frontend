@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-21
+
+### Fixed
+- Receipt scans no longer fail when recognition takes more than a minute on a server run from the Docker image. Its proxy also accepts large receipt photos and family backups now.
+
+### Changed
+- A receipt scan that gets no answer stops after 2 minutes instead of 5. The server now answers within 90 seconds.
+
 ## [1.2.0] - 2026-12-13
 
 ### Added
