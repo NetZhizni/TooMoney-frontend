@@ -305,7 +305,7 @@ function buildForm() {
 
   return {
     type: initialType,
-    accountId: props.transaction?.accountId ?? props.presetAccountId ?? autoAccountId ?? accounts.active[0]?.id ?? '',
+    accountId: props.transaction?.accountId ?? props.presetAccountId ?? autoAccountId ?? accounts.defaultId ?? '',
     toAccountId: props.transaction?.toAccountId ?? props.presetToAccountId ?? '',
     categoryId: props.transaction?.categoryId ?? presetTopCategoryId ?? autoCategoryId ?? '',
     subcategoryId: props.transaction?.subcategoryId ?? presetSubcategoryId ?? '',

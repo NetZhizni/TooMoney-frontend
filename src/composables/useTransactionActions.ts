@@ -25,7 +25,7 @@ export function useTransactionActions() {
    * Runs `open` once the popup that `close` shuts has fully flushed. Closing
    * one Modal and opening another synchronously (same tick) coalesces both
    * into a single Vue flush and can crash the patcher — see
-   * OperationsDataView.vue's onReceiptPicked for the observed repro — and a
+   * App.vue's handleReceiptPicked for the observed repro — and a
    * popup reopened in the same tick never sees its `open` prop change.
    */
   async function afterClose(close: () => void, open: () => void): Promise<void> {

@@ -152,6 +152,25 @@ export const usePopupsStore = defineStore('popups', () => {
     receiptEdit.open = false
   }
 
+  // "Фото чека" from any page's "⋯" menu (PageFab.vue) or the installed app's
+  // shortcut, when the photo needs a popup of its own: the camera, or a place
+  // to paste into. The photo then opens receiptEdit above.
+  const receiptCapture = reactive<{ open: boolean; source: 'camera' | 'clipboard'; nothingToPaste: boolean }>({
+    open: false,
+    source: 'camera',
+    nothingToPaste: false,
+  })
+
+  /** `nothingToPaste`: the clipboard was read and holds no image, which the popup says at once. */
+  function openReceiptCapture(source: 'camera' | 'clipboard', { nothingToPaste = false } = {}) {
+    receiptCapture.source = source
+    receiptCapture.nothingToPaste = nothingToPaste
+    receiptCapture.open = true
+  }
+  function closeReceiptCapture() {
+    receiptCapture.open = false
+  }
+
   // "Обмін" — ExchangeModal.vue: a saved one (`receiptId`, the Receipt row its
   // transfers are grouped by), or a new one, `start` being the transfer it
   // was begun from. Here for the same reason as receiptEdit above.
@@ -294,6 +313,9 @@ export const usePopupsStore = defineStore('popups', () => {
     receiptEdit,
     openReceiptEdit,
     closeReceiptEdit,
+    receiptCapture,
+    openReceiptCapture,
+    closeReceiptCapture,
     exchange,
     openExchange,
     closeExchange,

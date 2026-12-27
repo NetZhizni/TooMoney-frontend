@@ -167,7 +167,17 @@ still lives in margins.
 | `.btn-row` | Buttons sharing one line. Labels never wrap inside a pill: if they don't fit, the row wraps and each button takes a full line. In a confirm dialog the row uses `flex-wrap: wrap-reverse`, so the main action lands on top and Cancel underneath. |
 | `.btn-stack` | Buttons one per line (settings-style cards) |
 | `.icon-btn` | 40×40 transparent circle for header actions. The sheet close button (`Modal.vue`) is the 32px `--surface-2` variant. |
-| `.fab-row` + `.fab` | 56px accent circle with a `--shadow-md`, bottom-right (`right: 24px; bottom: 32px`, raised above the bottom nav on mobile). Always teleported to `<body>`. `.fab--secondary` is a 46px neutral companion (e.g. "scan receipt"). Pressed: `scale(0.9)`. |
+| `.fab-row` + `.fab` | 56px accent circle with a `--shadow-md`, bottom-right (`right: 24px; bottom: 32px`, raised above the bottom nav on mobile). Always teleported to `<body>`. `.fab--secondary` is a 46px neutral companion (the "⋯" menu). `.fab--label` is a pill with an icon and a word, in the FAB's place while a page mode is on ("Done"). Pressed: `scale(0.9)`. Pages use it through `<PageFab>` (see [Floating buttons](#floating-buttons)). |
+
+### Floating buttons
+
+Every main page (Accounts, Operations, Categories, Budget, Overview) ends its scrolling content with `<PageFab>` (`components/common/PageFab.vue`):
+
+- **"+" always adds an operation**, in one tap, starting on what the page shows (the kind of the open tab, the filtered category). Never give it another meaning on some page.
+- **"⋯"** opens an `OptionListModal` ("More actions") with what the page is used for less often: the "Receipt photo" group first (only when the server can scan: take a photo, choose one, paste one, each going straight to it), then the page's own actions (`actions`: new account, new category, filters, merging), and "Change order" last (`reorder`). New rare actions go in there, not on the page. With nothing to offer (Overview) there is no "⋯".
+- **A mode takes the buttons' place** (the default slot): "Done" while a list is put in order, Cancel and Merge while operations are picked. The way out is always at the bottom, and Back and Esc do the same (`composables/usePageMode.ts`).
+- **Another profile** is only looked at, so there is no `<PageFab>`; on Operations the filter button stands there instead of "⋯".
+- **Room under the list:** `<PageFab>` leaves `.fab-clearance`, as tall as the row plus its distance from the edge and 12px of air, so the last item can always be scrolled out from under the buttons. Don't add bottom padding of your own.
 
 ### Inputs and fields
 
@@ -208,6 +218,15 @@ templates all use the same row:
 - **Amount color:** add `expense` / `income` / `transfer` to `.row-amount`.
 - **Badges on the icon:** `.owner-badge` (the family member's avatar, bottom-left, 18px) and `.pending-badge` (16px clock, "not synced yet", bottom-right). The badge ring follows `--badge-ring`.
 - **Long press** (a right-click with a mouse) on an operation row opens its actions in an `OptionListModal` (edit, duplicate, receipt, select, delete), through `composables/useLongPress.ts`. Each action has the same icon as its button at the bottom of the transaction form, and "Delete" is a `danger` option. The row lifts while its menu is open (`.row--lifted`: `scale(1.02)` and `--shadow-md`). Not a sideways swipe on a row: that gesture pages the period.
+- **Putting a list in order** (accounts, categories, subcategories, budget rows): in a list whose order is the user's own, a long press picks the row up instead of opening a menu. It is a mode of the page (`composables/useReorder.ts` with `ReorderControls.vue` under the list), also turned on by "Change order" in the "⋯" menu:
+  - Each row gets a 44px `.reorder-handle` on the right, and the floating buttons become "Done" (`.fab--label`). The archived list is hidden.
+  - The handle drags at once; the rest of the row still scrolls the page (a long press on it drags too, and a mouse drags by any part of the row). The picked-up row lifts like `.row--lifted` and the others make way over `--dur-base`. Near the top or bottom edge the page scrolls by itself.
+  - A tap opens the move menu (`OptionListModal`: to the start, up, down, to the end), so nothing needs a drag. The arrow keys, Home and End move the focused row, and each move is announced to screen readers.
+  - In a **grid of tiles** (`layout: 'grid'`) the tile's icon is the handle, marked with a small `mdiCursorMove` badge in its corner, and the label still scrolls the page. The tile moves both ways, the menu says "closer to the start / to the end", and the arrows follow the rows and the reading direction. Swiping sideways doesn't page the period meanwhile.
+  - In a **sheet** (subcategories), which has no floating buttons, the way in is the `.reorder-toggle` button under the list, with a `.hint` in its place while the mode is on, and "Done" takes the place of the section's "Add" link (`ReorderControls`' `in-popup`). Esc and Back end the mode first, then close the sheet.
+  - Where the order is shared (categories, for the whole family, on both pages), the menu says so under "Change order" (`reorder-note`).
+  - Every move is saved as it's made. "Done", Back and Esc only end the mode; Esc during a drag puts the row back.
+  - Not while viewing another profile.
 - **Just saved:** after the transaction form saves, the Operations list scrolls to the row and washes it once with `--accent-soft` (`.row--flash`, fading out over twice `--dur-emphasis`).
 - **Search results** don't open the form: a tap closes search and shows the operation in the Operations list (its period, filters reset if they hide it, scrolled to the middle, the same `.row--flash`). The query stays for the next open, where the result shown last has a 1px `--accent-line` inset outline (`.row--last`).
 - **Exchange card** (`ReceiptGroupCard` with `exchange`): the receipt card's look with the transfer icon and color. The header has the single amount in `--transfer`, with no sign, and the shared account after an arrow ("→ Cash €" into it, "Cash € →" out of it), then how the deal compares with the day's rate. Its rows are the other accounts, each with its own amount over its share.
@@ -219,7 +238,7 @@ templates all use the same row:
 - `.option-row.selected`: `--accent-soft` fill **plus** a trailing 18px accent check icon. Exception: a row that ends in an amount (the "View as" switcher) uses the fill alone, so the selected row's amount stays in line with the others.
 - `.option-label` (`--fs-body` 600, one line) and `.option-sub` (`--fs-caption`, muted). An icon in an option row is 36px; a flag is 28px.
 - An action menu (`OptionListModal` options with `icon`) instead leads each row with a plain 20px glyph in `--text-secondary`, the same size as the form's footer action icons. A destructive option (`danger: true`) puts its icon and label in `--expense`, with no confirm, since it ends in an "Undo" toast.
-- Group options under a `.group-label` eyebrow.
+- Group options under a `.group-label` eyebrow. In an `OptionListModal`, options with the same `group` go under it, and a hairline separates them from the rest.
 
 ### Tiles
 
@@ -232,7 +251,7 @@ templates all use the same row:
 
 - Every popup is `Modal.vue`, with an `open` prop so its transitions play. It is a `--surface` sheet with `--radius-lg` and `--shadow-md`, max-width 480px, at most 90vh tall. The backdrop blurs (3px) instead of dimming.
 - The header is the sheet title (`--fs-headline`) plus a 32px close button, above a hairline.
-- **On phones and touch devices** (≤768px or coarse pointer) it is a bottom sheet with only the top corners rounded. On desktop it is a centered dialog.
+- **On phones and touch devices** (≤768px or coarse pointer) it is a bottom sheet with only the top corners rounded. On desktop it is a centered dialog, placed on whole pixels (to the nearest 4px), so its content doesn't shift when it finishes opening.
 - **Detail sheet** (account or category): a `.detail-top` stack (16px gap) of `.detail-head` (64px icon, `.detail-name` and `.detail-amount` in headline 700, `.detail-meta` caption) and a `.btn-stack` holding a `.btn-row` with one primary and one secondary action and the `.btn-block` "Edit…"; then `.sheet-section` blocks (each 20px above, with a hairline and a `.section-title`).
 - An edit form ends with `.btn-primary.btn-block` submit, then the `.danger-zone` (hairline, archive and delete).
 - **Dragging a bottom sheet down** moves it with the finger (`--drag`) and thins the backdrop blur as it goes. It closes past 90px or on a quick downward flick (`utils/gesture.ts`), with a haptic tick at the threshold; otherwise it springs back.

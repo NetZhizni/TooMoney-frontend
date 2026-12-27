@@ -10,7 +10,10 @@
   import AccountFormModal from '../components/accounts/AccountFormModal.vue'
   import AccountDetailModal from '../components/accounts/AccountDetailModal.vue'
   import MdiIcon from '../components/common/MdiIcon.vue'
+  import PageFab from '../components/common/PageFab.vue'
+  import ReorderControls from '../components/common/ReorderControls.vue'
   import Segmented from '../components/common/Segmented.vue'
+  import { useReorder } from '../composables/useReorder'
   import { loadDemoData } from '../db/demoData'
   import { ACCOUNT_TYPE_OPTIONS } from '../utils/accountTypes'
   import { pinLeavingRect, snapshotListRects } from '../utils/listTransition'
@@ -94,6 +97,13 @@
   const archivedAccounts = computed(() =>
     accounts.archived.filter((a) => a.type === activeTab.value),
   )
+  // The user's own order, within the open tab. Every picker lists accounts in it too.
+  const reorder = useReorder<Account>({
+    items: () => activeAccounts.value,
+    nameOf: (account) => account.name,
+    enabled: () => !readOnly.value,
+    save: accounts.reorder,
+  })
   const hasAnyAccounts = computed(() => accounts.active.length > 0 || accounts.archived.length > 0)
 
   // Snapshots every card's rect right before Vue touches the DOM, so
@@ -101,14 +111,17 @@
   // leaving card to even when several cards leave in the same patch (e.g.
   // switching tabs swaps the whole list at once). This can't be an
   // `onBeforeUpdate` on this component: the `v-for` lives inside
-  // TransitionGroup's slot, so the reactive read of `activeAccounts` is
+  // TransitionGroup's slot, so the reactive read of `reorder.list` is
   // tracked by TransitionGroup's own render effect, not this component's —
   // this component's `onBeforeUpdate` simply never fires for it. `watch`
   // (default "pre" flush) subscribes directly to the source instead, so it
   // fires before any DOM patch regardless of which component's render effect
   // ends up owning the dependency.
   const listGroupRef = ref<ComponentPublicInstance | null>(null)
-  watch(activeAccounts, () => snapshotListRects(listGroupRef.value?.$el))
+  watch(
+    () => reorder.list,
+    () => snapshotListRects(listGroupRef.value?.$el),
+  )
 
   function openCreate() {
     editingAccount.value = null
@@ -180,11 +193,14 @@
           tag="div"
           name="account-card"
           class="list"
+          v-bind="reorder.listProps"
           @before-leave="pinLeavingRect"
         >
           <AccountCard
-            v-for="account in activeAccounts"
+            v-for="account in reorder.list"
             :key="account.id"
+            :data-reorder-id="account.id"
+            :reordering="reorder.active"
             :account="account"
             :balance="balanceOf(account)"
             :pending="accounts.isPending(account.id)"
@@ -193,9 +209,10 @@
             @click="openCard(account)"
           />
         </TransitionGroup>
+        <ReorderControls :reorder="reorder" />
 
         <div
-          v-if="archivedAccounts.length"
+          v-if="archivedAccounts.length && !reorder.active"
           class="archived-section"
         >
           <button
@@ -231,6 +248,7 @@
           <p class="empty">
             {{ readOnly ? t('accounts.view.emptyReadOnly') : t('accounts.view.empty') }}
           </p>
+          <button v-if="!readOnly" class="btn btn-primary" @click="openCreate">{{ t('accounts.form.newTitle') }}</button>
           <button
             v-if="!readOnly"
             class="btn btn-secondary"
@@ -247,34 +265,17 @@
           class="empty-state"
         >
           <p class="empty">{{ t('accounts.view.emptyTab') }}</p>
+          <button v-if="!readOnly" class="btn btn-secondary" @click="openCreate">{{ t('accounts.form.newTitle') }}</button>
         </div>
         </Segmented>
+
+        <PageFab
+          v-if="!readOnly"
+          :actions="[{ label: t('accounts.form.newTitle'), icon: 'mdiWalletPlusOutline', run: openCreate }]"
+          :reorder="reorder"
+        />
       </div>
     </div>
-
-    <!-- Teleported to <body>: position:fixed only escapes the page-transition's
-         transform (App.vue animates route roots with `transform`) if the fab
-         isn't a descendant of the transformed element — otherwise that
-         transform makes it fixed's containing block, and the fab briefly
-         renders at the transformed box's edges before snapping to its real
-         viewport-fixed spot once the transition ends. -->
-    <Teleport to="body">
-      <div
-        v-if="!readOnly"
-        class="fab-row"
-      >
-        <button
-          class="fab"
-          :aria-label="t('accounts.view.addAccount')"
-          @click="openCreate"
-        >
-          <MdiIcon
-            name="mdiPlus"
-            :size="26"
-          />
-        </button>
-      </div>
-    </Teleport>
 
     <AccountFormModal
       :open="showForm"
@@ -303,7 +304,7 @@
    row) and PeriodPageView's `.view`/`.view-scroll`: the type tabs sit in the
    `auto` row so they never scroll away, while `.view-scroll` is its own
    scroll container for the account list below them.
-   .empty-state, .archived-* and .fab-row/.fab are global (see DESIGN.md). */
+   .empty-state and .archived-* are global (see DESIGN.md). */
 
   .list {
     position: relative;

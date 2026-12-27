@@ -11,11 +11,14 @@
   import { usePopupsStore } from '../stores/popups'
   import { useAmountInBase } from '../composables/useAmountInBase'
   import { useCategoryBudgets, type CategoryBudgetFigures } from '../composables/useCategoryBudgets'
+  import { useReorder } from '../composables/useReorder'
   import SpendingRing from '../components/categories/SpendingRing.vue'
   import CategoryTile from '../components/categories/CategoryTile.vue'
   import CategoryFormModal from '../components/categories/CategoryFormModal.vue'
   import CategoryDetailModal from '../components/categories/CategoryDetailModal.vue'
   import MdiIcon from '../components/common/MdiIcon.vue'
+  import PageFab from '../components/common/PageFab.vue'
+  import ReorderControls from '../components/common/ReorderControls.vue'
   import Segmented from '../components/common/Segmented.vue'
   import {
     isCrossProfileTransfer,
@@ -199,6 +202,15 @@
 
   const visibleTop = computed(() => categories.topLevel(kind.value))
 
+  // The grid in the user's own order: the family's one order, BudgetDataView.vue's too.
+  const reorder = useReorder<Category>({
+    items: () => visibleTop.value,
+    layout: 'grid',
+    nameOf: (c) => c.name,
+    enabled: () => !readOnly.value,
+    save: categories.reorder,
+  })
+
   // Reachable after "Очистити всі категорії" in Settings (see
   // SettingsModal.vue) — offers the same reseed action right where the
   // resulting empty grid is actually seen, instead of only in Settings.
@@ -225,14 +237,14 @@
   // leaving tile to even when several tiles leave in the same patch (e.g.
   // toggling Витрати/Доходи swaps the whole grid at once). This can't be an
   // `onBeforeUpdate` on this component: the `v-for` lives inside
-  // TransitionGroup's slot, so the reactive read of `visibleTop` is tracked by
+  // TransitionGroup's slot, so the reactive read of `reorder.list` is tracked by
   // TransitionGroup's own render effect, not this component's — this
   // component's `onBeforeUpdate` simply never fires for it. `watch` (default
   // "pre" flush) subscribes directly to the sources instead, so it fires
   // before any DOM patch regardless of which component's render effect ends
   // up owning the dependency.
   const tileGroupRef = ref<ComponentPublicInstance | null>(null)
-  watch([visibleTop, transferTileAmount], () => snapshotListRects(tileGroupRef.value?.$el))
+  watch([() => reorder.list, transferTileAmount, () => reorder.active], () => snapshotListRects(tileGroupRef.value?.$el))
 
   // --- modals ---
   const showForm = ref(false)
@@ -349,11 +361,14 @@
       tag="div"
       name="tile"
       class="grid"
+      v-bind="reorder.listProps"
       @before-leave="pinLeavingRect"
     >
       <CategoryTile
-        v-for="c in visibleTop"
+        v-for="c in reorder.list"
         :key="c.id"
+        :data-reorder-id="c.id"
+        :reordering="reorder.active"
         :name="c.name"
         :icon="c.icon"
         :color="c.color"
@@ -366,7 +381,7 @@
         @click="openDetail(c)"
       />
       <CategoryTile
-        v-if="transferTileAmount > 0"
+        v-if="transferTileAmount > 0 && !reorder.active"
         key="__transfers__"
         :name="transferCategoryLabel()"
         :icon="TRANSFER_CATEGORY_ICON"
@@ -376,6 +391,7 @@
         @click="router.push('/operations')"
       />
     </TransitionGroup>
+    <ReorderControls :reorder="reorder" />
 
     <div
       v-if="!categories.all.length && !readOnly"
@@ -388,7 +404,7 @@
     </div>
 
     <div
-      v-if="archivedTop.length"
+      v-if="archivedTop.length && !reorder.active"
       class="archived-section"
     >
       <button
@@ -422,29 +438,14 @@
       </div>
     </div>
   </Segmented>
-  <!-- Teleported to <body>: position:fixed only escapes the page-transition's
-       transform (App.vue animates route roots with `transform`) if the fab
-       isn't a descendant of the transformed element — otherwise that
-       transform makes it fixed's containing block, and the fab briefly
-       renders at the transformed box's edges before snapping to its real
-       viewport-fixed spot once the transition ends. -->
-  <Teleport to="body">
-    <div
-      v-if="!readOnly"
-      class="fab-row"
-    >
-      <button
-        class="fab"
-        :aria-label="t('categories.addCategoryAria')"
-        @click="openCreate"
-      >
-        <MdiIcon
-          name="mdiPlus"
-          :size="26"
-        />
-      </button>
-    </div>
-  </Teleport>
+
+  <PageFab
+    v-if="!readOnly"
+    :actions="[{ label: t('categories.form.newTitle'), icon: 'mdiShapePlusOutline', run: openCreate }]"
+    :reorder="reorder"
+    :reorder-note="t('reorder.shared')"
+    :preset-type="kind"
+  />
 
   <CategoryFormModal
     :open="showForm"
@@ -473,7 +474,7 @@
 </template>
 
 <style lang="scss" scoped>
-  /* .empty-state, .archived-* and .fab-row/.fab are global (see DESIGN.md). */
+  /* .empty-state and .archived-* are global (see DESIGN.md). */
   .grid {
     position: relative;
     display: grid;

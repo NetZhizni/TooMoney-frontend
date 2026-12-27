@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- Accounts can be put in your own order. Press and hold an account and drag it, or use "Change order" in the "⋯" menu, where a tap also offers to move it up, down, to the start or to the end. The same order is used wherever an account is picked, and it syncs to your other devices.
+- Categories can be put in order the same way: on the Categories page, on the Budget page, and subcategories in their category's details. Categories and Budget share one order, and it is the same for the whole family.
+
+### Changed
+- The round "+" adds an operation on every main page, in one tap: on Accounts and Categories too, where it used to add an account or a category, and on Budget and Overview, which had no button.
+- A new "⋯" button next to it holds the page's other actions: a new account or category, "Change order", filters and merging operations. A receipt's photo can be taken, chosen or pasted from there on any page but Overview, each in one tap instead of through a window that asked which.
+- The camera for receipts has a gallery button, and the app icon's "Scan receipt" shortcut opens the camera at once.
+- The Operations page has more room for the list: the filter and merge buttons moved to that menu, and the row above the list appears only when something is filtered. Tap the filter count there to change the filters.
+- While you pick operations to merge, Cancel is at the bottom next to Merge, with the reason above them when the chosen ones can't be merged. The Back button and Esc end it too.
+- A new operation, a recurring one or a receipt starts on your first regular account, even if a savings account or a loan comes before it.
+
+### Fixed
+- The last item of a list no longer ends up under the round buttons.
+- The camera no longer stays on when its window is closed before the browser has been allowed to use it.
+- In Arabic, the text of menu and picker options is next to its icon.
+- On a computer, icons in a window no longer jump by a pixel when it finishes opening.
+- Importing a backup keeps the order of the accounts, and importing your part of a family backup keeps the order of the categories.
+- The filter on the Operations page shows new and renamed categories at once, without reopening the page, and lists expense categories before income ones.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added

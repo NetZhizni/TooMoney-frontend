@@ -9,6 +9,8 @@ import { createModalHistory } from '../utils/modalHistory'
 // its first read and never changed — a Modal with another one opened over it
 // stayed non-inert (and kept its Tab trap listening) for good.
 const openIds = shallowReactive<symbol[]>([])
+// The ones that aren't a popup but a mode of what's under them (`mode: true`).
+const modes = new Set<symbol>()
 // How to ask each open Modal to close (its `requestClose`), for the browser's Back.
 const closers = new Map<symbol, () => void>()
 
@@ -47,7 +49,7 @@ function setAppInert(inert: boolean) {
 }
 
 function openIdsChanged() {
-  setAppInert(openIds.length > 0)
+  setAppInert(openIds.some((id) => !modes.has(id)))
   modalHistory.update()
 }
 
@@ -59,10 +61,16 @@ function openIdsChanged() {
  * second Modal opens over a first (e.g. a confirm dialog over a page-local
  * modal), the first is marked `inert` too until the one above it closes.
  * `close` is how the browser's Back asks it to close.
+ *
+ * `mode: true` is for a mode of the page, or of a popup, (useReorder.ts)
+ * rather than a popup over it: Back leaves the mode, and what's under it stays
+ * usable. For itself a mode is topmost with nothing opened over it; a popup is
+ * whatever modes it's in.
  */
-export function useModalTopmost(open: Ref<boolean> | ComputedRef<boolean>, close?: () => void) {
+export function useModalTopmost(open: Ref<boolean> | ComputedRef<boolean>, close?: () => void, { mode = false } = {}) {
   const id = Symbol('modal')
   if (close) closers.set(id, close)
+  if (mode) modes.add(id)
 
   watch(
     open,
@@ -79,10 +87,12 @@ export function useModalTopmost(open: Ref<boolean> | ComputedRef<boolean>, close
   onBeforeUnmount(() => {
     closers.delete(id)
     const idx = openIds.indexOf(id)
-    if (idx === -1) return
-    openIds.splice(idx, 1)
-    openIdsChanged()
+    if (idx !== -1) {
+      openIds.splice(idx, 1)
+      openIdsChanged()
+    }
+    modes.delete(id)
   })
 
-  return computed(() => openIds.length > 0 && openIds[openIds.length - 1] === id)
+  return computed(() => openIds.findLast((other) => mode || !modes.has(other)) === id)
 }

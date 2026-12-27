@@ -32,12 +32,12 @@ const TEXT = {
   en: {
     language: 'English', next: 'Continue', offline: /Work offline/, clean: 'Start with a clean slate',
     cafes: 'Cafes & restaurants', addOperation: /Add transaction/, notePlaceholder: 'e.g. Weekly groceries', note: 'Pizza with friends',
-    partner: 'Olena', all: 'All', choose: 'Choose', searchOtherLanguage: 'кава', searchBrand: 'netflix', accountName: 'Netflix',
+    partner: 'Olena', all: 'All', newAccount: 'New account', choose: 'Choose', searchOtherLanguage: 'кава', searchBrand: 'netflix', accountName: 'Netflix',
   },
   uk: {
     language: 'Українська', next: 'Продовжити', offline: /без сервера/, clean: /чистого аркуша/,
     cafes: 'Кафе і ресторани', addOperation: /Додати операцію/, notePlaceholder: 'Напр. Продукти на тиждень', note: 'Піца з друзями',
-    partner: 'Олена', all: 'Всі', choose: 'Обрати', searchOtherLanguage: 'coffee', searchBrand: 'netflix', accountName: 'Netflix',
+    partner: 'Олена', all: 'Всі', newAccount: 'Новий рахунок', choose: 'Обрати', searchOtherLanguage: 'coffee', searchBrand: 'netflix', accountName: 'Netflix',
   },
 }
 
@@ -290,7 +290,8 @@ async function captureGifs(lang) {
   // Icons: search in another language, then a brand logo.
   await go(page, '/accounts')
   if (wants('icons')) await saveGif(`${dir}icons.gif`, await record(page, async () => {
-    await tap(page, page.locator('.fab').first(), { after: 800 })
+    await tap(page, page.locator('.fab--secondary'), { after: 700 })
+    await tap(page, dialog(page).getByRole('button', { name: t.newAccount }), { after: 800 })
     await tap(page, page.locator('.icon-preview'), { after: 900 })
     const search = dialog(page).locator('.picker .search')
     await tap(page, search, { after: 200 })

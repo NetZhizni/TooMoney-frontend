@@ -334,6 +334,28 @@ const backdropStyle = computed(() =>
   transition: none;
 }
 
+/* A centered dialog is centered to the nearest 4px, not exactly: 4px is a
+   whole number of device pixels at any usual scale (1, 1.25, 1.5, 2). Exactly
+   centered, it starts at half a pixel in every other window, and the browser
+   adds that half to its content's own halves only once the opening transition
+   is over, which made icons jump by 1px at its end. */
+@supports (translate: 0 round(-50%, 4px)) {
+  .sheet {
+    position: relative;
+    top: round(50%, 4px);
+    align-self: flex-start;
+    translate: 0 round(-50%, 4px);
+  }
+
+  @include tablet() {
+    .sheet {
+      top: auto;
+      align-self: auto;
+      translate: none;
+    }
+  }
+}
+
 .sheet.wide {
   max-width: 640px;
 }

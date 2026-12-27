@@ -66,6 +66,7 @@
     if (!isSwiping) {
       if (Math.abs(dx) < 10) return // too little movement yet to tell swipe from scroll
       if (Math.abs(dx) < Math.abs(dy) * 1.5) return // reads as a vertical scroll — let the browser handle it natively
+      if (contentEl.value?.querySelector('[data-reorder="on"]')) return // a list is being put in order (useReorder.ts): sideways moves its tiles
       isSwiping = true
       dragging.value = true
       settling.value = false

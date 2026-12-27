@@ -224,7 +224,7 @@
   background: none;
   padding: 8px;
   border-radius: var(--radius-sm);
-  text-align: left;
+  text-align: start;
   font-size: var(--fs-body);
   color: var(--text-primary);
   cursor: pointer;
@@ -363,7 +363,8 @@
   margin-top: 24px;
 }
 
-.archived-toggle {
+.archived-toggle,
+.reorder-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -374,6 +375,79 @@
   font-weight: 600;
   cursor: pointer;
   padding: 8px 4px;
+}
+
+/* ---------- Manual order of a list (composables/useReorder.ts) ----------
+   The composable sets `translate` on the rows and these attributes; the look
+   is all here. `translate` and `scale`, never `transform`: that one belongs
+   to the list's own <TransitionGroup> and to the press feedback. */
+[data-reorder-id] {
+  // A long press picks the row up: no text selection or iOS callout over it.
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+[data-reorder='on'] {
+  // The browser would "keep its place" by scrolling along with a row that moved.
+  overflow-anchor: none;
+}
+
+// The attribute twice here and below: these have to win over the rows' own scoped styles.
+[data-reorder='on'] [data-reorder-id][data-reorder-id],
+[data-reorder='on'] [data-reorder-id][data-reorder-id] button {
+  cursor: grab;
+}
+
+// Drags at once, where the rest of the row still scrolls the page.
+[data-reorder-handle] {
+  touch-action: none;
+}
+
+// A row's handle. A button of its own where the row itself isn't one, so the keyboard can reach it.
+.reorder-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+}
+
+// The rows making way.
+[data-reordering] > [data-reorder-id][data-reorder-id] {
+  @include transition(translate, var(--dur-base));
+}
+
+// The row under the finger: it follows with no delay of its own.
+[data-reordering] > [data-reorder-id][data-reorder-lifted] {
+  position: relative;
+  z-index: 2;
+  scale: 1.02;
+  // For the ones that have none of their own.
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  @include transition((scale, box-shadow), var(--dur-base), var(--ease-spring));
+}
+[data-reorder-lifted]:active,
+[data-reorder-lifted] :active {
+  transform: none !important;
+}
+
+// Let go: it slides into its place, still above the others.
+[data-reordering] > [data-reorder-id][data-reorder-dropped] {
+  position: relative;
+  z-index: 2;
+  background: var(--surface);
+  @include transition((translate, scale, box-shadow), var(--dur-base));
+}
+
+// <TransitionGroup>'s move animation is off (listProps' `moveClass`): the rows are already in place.
+.reorder-still {
+  transition: none !important;
 }
 
 /* ---------- Destructive actions at the bottom of an edit form ---------- */

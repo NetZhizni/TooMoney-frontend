@@ -14,6 +14,7 @@
   import SyncIssuesToast from './components/layout/SyncIssuesToast.vue'
   import TransactionFormModal from './components/transactions/TransactionFormModal.vue'
   import ExchangeModal from './components/transactions/ExchangeModal.vue'
+  import ReceiptCaptureModal from './components/transactions/ReceiptCaptureModal.vue'
   import ReceiptEditModal from './components/transactions/ReceiptEditModal.vue'
   import ConfirmDialog from './components/common/ConfirmDialog.vue'
   import { seedDefaultsIfEmpty } from './db/seed'
@@ -90,6 +91,19 @@
     const tx = popups.transactionForm.transaction
     if (!tx) return
     void transactionActions.afterClose(popups.closeTransactionForm, () => transactionActions.addToReceipt(tx))
+  }
+
+  // "Фото чека" веде в той самий ReceiptEditModal, що й "Редагувати чек" (див.
+  // popups.ts's receiptEdit) — лише з `scanFile` замість `receiptId`/
+  // `seedTransaction`, щоб рахунок/дата/склад операцій виглядали й поводились
+  // однаково незалежно від того, звідки чек узявся.
+  //
+  // `picked` fires from inside a native `paste` event on ReceiptCaptureModal's
+  // own contenteditable paste target — closing it and opening ReceiptEditModal
+  // in the very same synchronous tick can crash the patcher (observed as
+  // "Cannot read properties of null (reading 'emitsOptions')"), see afterClose.
+  function handleReceiptPicked(file: File) {
+    void transactionActions.afterClose(popups.closeReceiptCapture, () => popups.openReceiptEdit({ scanFile: file }))
   }
 
   // "Обмін" from the transaction form, on a transfer: a saved one or, with
@@ -430,6 +444,14 @@
     @deleted="handleTransactionDeleteRequest"
     @add-to-receipt="handleAddToReceiptRequest"
     @to-exchange="handleToExchangeRequest"
+  />
+
+  <ReceiptCaptureModal
+    :open="popups.receiptCapture.open"
+    :source="popups.receiptCapture.source"
+    :nothing-to-paste="popups.receiptCapture.nothingToPaste"
+    @close="popups.closeReceiptCapture()"
+    @picked="handleReceiptPicked"
   />
 
   <ReceiptEditModal

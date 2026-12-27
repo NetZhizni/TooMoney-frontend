@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import CategoryBudgetIcon from './CategoryBudgetIcon.vue'
-import { useLongPress } from '../../composables/useLongPress'
+import MdiIcon from '../common/MdiIcon.vue'
 import { formatMoney, type CurrencyDisplayStyle } from '../../utils/format'
 import type { BudgetProgress } from '../../utils/budget'
 import type { CategoryKind } from '../../types/models'
@@ -28,13 +28,12 @@ const props = defineProps<{
   // category's own color regardless (see CategoryBudgetIcon below); only the
   // remaining figure's text turns red.
   kind?: CategoryKind
-  // `@longpress`, taken as a prop rather than an emit so the tile knows
-  // whether anyone listens: without a listener a long press stays an
-  // ordinary tap, with no vibration announcing an action that isn't there.
-  onLongpress?: () => void
+  // The grid is being put in order: the icon becomes the handle (see
+  // composables/useReorder.ts), and the rest of the tile still scrolls the page.
+  reordering?: boolean
 }>()
 
-const emit = defineEmits<{ click: [] }>()
+defineEmits<{ click: [] }>()
 
 const hasAmount = computed(() => props.amount > 0)
 
@@ -55,34 +54,15 @@ const remainingLabel = computed(() => {
   // The category's own "Формат валюти" override is for its own currency.
   return formatMoney(remaining, currency, { currencyDisplay: currency === props.currency ? props.currencyDisplay : undefined })
 })
-
-// Same gesture as an operation row's menu (OperationsDataView.vue): a long
-// press on touch, a right-click with a mouse.
-const lp = useLongPress<null>(() => props.onLongpress?.())
-
-function onPointerdown(e: PointerEvent) {
-  if (props.onLongpress) lp.onPointerdown(e, null)
-}
-function onContextmenu(e: MouseEvent) {
-  if (props.onLongpress) lp.onContextmenu(e, null)
-}
-function onClick() {
-  if (!lp.consumeClick()) emit('click')
-}
 </script>
 
 <template>
-  <button
-    class="tile"
-    @click="onClick"
-    @pointerdown="onPointerdown"
-    @pointermove="lp.onPointermove"
-    @pointerup="lp.onPointerup"
-    @pointercancel="lp.onPointerup"
-    @contextmenu="onContextmenu"
-  >
+  <button class="tile" @click="$emit('click')">
     <span class="remaining" :class="{ bad: overBudget }">{{ remainingLabel || ' ' }}</span>
-    <CategoryBudgetIcon :icon="icon" :color="color" :muted="!hasAmount" :pct="budget?.pct" :size="52" :title="budgetLabel" />
+    <span class="tile-icon" :data-reorder-handle="reordering ? '' : undefined">
+      <CategoryBudgetIcon :icon="icon" :color="color" :muted="!hasAmount" :pct="budget?.pct" :size="52" :title="budgetLabel" />
+      <span v-if="reordering" class="tile-grip"><MdiIcon name="mdiCursorMove" :size="14" /></span>
+    </span>
     <span class="name">{{ name }}</span>
     <span class="amount" :style="{ color: hasAmount ? color : 'var(--text-muted)' }">
       {{ formatMoney(amount, currency, { currencyDisplay }) }}
@@ -102,9 +82,25 @@ function onClick() {
   padding: 2px;
   cursor: pointer;
   text-align: center;
-  // No iOS selection callout over a long press.
-  -webkit-touch-callout: none;
-  user-select: none;
+  border-radius: var(--radius-md);
+}
+
+.tile-icon {
+  position: relative;
+  display: flex;
+}
+
+/* Where an operation row's badges sit (.owner-badge / .pending-badge). */
+.tile-grip {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
 }
 
 .name {

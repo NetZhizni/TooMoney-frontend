@@ -8,6 +8,7 @@ import { convertLatestOrNull, ratesRevision } from '../db/exchangeRates'
 import { accountDelta } from '../utils/balanceHistory'
 import { roundMoney } from '../utils/money'
 import { sortByFamilyOrder } from '../utils/joinOrder'
+import { ORDER_STEP, planOrder } from '../utils/reorder'
 import { useAuthStore } from './auth'
 import { useViewAsStore } from './viewAs'
 import { useSettingsStore } from './settings'
@@ -57,9 +58,16 @@ export const useAccountsStore = defineStore('accounts', () => {
   const active = computed(() => collection.all.value.filter((a) => !a.archived))
   const archived = computed(() => collection.all.value.filter((a) => a.archived))
 
+  /**
+   * The account a new operation starts on when nothing else suggests one: the
+   * first regular one. The list's order is the user's own, so the very first
+   * account may well be a savings one or a loan.
+   */
+  const defaultId = computed(() => (active.value.find((a) => a.type === 'regular') ?? active.value[0])?.id)
+
   async function add(input: NewAccountInput): Promise<Account> {
     assertWritable()
-    const order = collection.all.value.length ? Math.max(...collection.all.value.map((a) => a.order)) + 1 : 0
+    const order = collection.all.value.length ? Math.max(...collection.all.value.map((a) => a.order)) + ORDER_STEP : 0
     // Defense-in-depth — AccountFormModal.vue already always sends a currency
     // (defaulting to the base one), same as the backend's own fallback (see
     // upsertAccount.js).
@@ -86,6 +94,21 @@ export const useAccountsStore = defineStore('accounts', () => {
 
   async function setArchived(id: string, archivedValue: boolean): Promise<void> {
     await update(id, { archived: archivedValue })
+  }
+
+  /**
+   * Saves a manual move: `ids` is the list as shown after it (one tab of the
+   * Accounts page), `movedId` the account that moved. Reads the accounts from
+   * Dexie rather than `collection.all`, which a second quick move could find
+   * still without the first one.
+   */
+  async function reorder(ids: string[], movedId: string): Promise<void> {
+    assertWritable()
+    await atomically(async () => {
+      const rows = await db.accounts.where('ownerId').equals(authStore.uid!).toArray()
+      const byId = new Map(rows.map((a) => [a.id, a]))
+      await collection.putManyLocal(planOrder(rows, ids, movedId).map(({ id, order }) => ({ ...byId.get(id)!, order })))
+    })
   }
 
   /**
@@ -205,12 +228,14 @@ export const useAccountsStore = defineStore('accounts', () => {
     loaded: collection.loaded,
     active,
     archived,
+    defaultId,
     load,
     reset: collection.reset,
     isPending: collection.isPending,
     add,
     update,
     setArchived,
+    reorder,
     remove,
     merge,
     hasTransactions,

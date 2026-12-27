@@ -16,6 +16,7 @@ import CategoryDonutChart from '../components/overview/CategoryDonutChart.vue'
 import CategoryRankList, { type RankRow } from '../components/overview/CategoryRankList.vue'
 import CategoryStatsModal, { type CategoryStatsDetail } from '../components/overview/CategoryStatsModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
+import PageFab from '../components/common/PageFab.vue'
 import Segmented from '../components/common/Segmented.vue'
 import { formatMoney, formatMoneyApprox, startOfMonth, endOfMonth, MONTHS_SHORT } from '../utils/format'
 import { resolveCategoryCurrency } from '../utils/currencies'
@@ -550,6 +551,8 @@ function openTagOperations(tagId: string) {
       </div>
     </div>
   </Segmented>
+
+  <PageFab v-if="!viewAs.isReadOnly" :preset-type="kind" />
 
   <CategoryStatsModal
     :open="detailOpen"

@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 import { db } from '../db/schema'
+import { atomically } from '../db/sync'
 import { useSyncedCollection } from '../db/useSyncedCollection'
 import { newId } from '../utils/id'
+import { ORDER_STEP, planOrder } from '../utils/reorder'
 import { resolveCategoryCurrency } from '../utils/currencies'
 import { useAuthStore } from './auth'
 import { useSettingsStore } from './settings'
@@ -56,7 +58,7 @@ export const useCategoriesStore = defineStore('categories', () => {
   async function add(input: NewCategoryInput): Promise<Category> {
     assertWritable()
     const siblings = collection.all.value.filter((c) => c.parentId === (input.parentId ?? null))
-    const order = siblings.length ? Math.max(...siblings.map((c) => c.order)) + 1 : 0
+    const order = siblings.length ? Math.max(...siblings.map((c) => c.order)) + ORDER_STEP : 0
     // Only a top-level category carries its own currency (a subcategory always
     // inherits its parent's — see CategoryFormModal.vue) — and it's mandatory
     // there, defaulting to the base currency when the caller didn't pick one
@@ -135,6 +137,23 @@ export const useCategoriesStore = defineStore('categories', () => {
     for (const child of childrenOf(id, true)) {
       await update(child.id, { archived: archivedValue })
     }
+  }
+
+  /**
+   * Saves a manual move: `ids` is the list as shown after it (the top level
+   * of one kind, or one category's subcategories), `movedId` the category that
+   * moved. The order is the family's, like the categories themselves. Reads
+   * them from Dexie for the same reason as the accounts store's reorder().
+   */
+  async function reorder(ids: string[], movedId: string): Promise<void> {
+    assertWritable()
+    await atomically(async () => {
+      const moved = await db.categories.get(movedId)
+      if (!moved) return
+      const siblings = await db.categories.filter((c) => c.parentId === moved.parentId && c.kind === moved.kind).toArray()
+      const byId = new Map(siblings.map((c) => [c.id, c]))
+      await collection.putManyLocal(planOrder(siblings, ids, movedId).map(({ id, order }) => ({ ...byId.get(id)!, order })))
+    })
   }
 
   function collectWithDescendants(id: string): string[] {
@@ -285,6 +304,7 @@ export const useCategoriesStore = defineStore('categories', () => {
     add,
     update,
     setArchived,
+    reorder,
     remove,
     removeUnused,
     retranslateDefaults,

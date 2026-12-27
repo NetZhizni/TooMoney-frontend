@@ -296,7 +296,7 @@ watch(
       receiptTotal.value = null
     } else {
       merchant.value = ''
-      accountId.value = accounts.active[0]?.id ?? ''
+      accountId.value = accounts.defaultId ?? ''
       dateKeyVal.value = dateKey(Date.now())
       receiptCurrencyCode.value = ''
       receiptTotal.value = null

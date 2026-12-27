@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import Modal from '../common/Modal.vue'
 import IconCircle from '../common/IconCircle.vue'
+import MdiIcon from '../common/MdiIcon.vue'
+import ReorderControls from '../common/ReorderControls.vue'
 import CategoryBudgetIcon from './CategoryBudgetIcon.vue'
 import BudgetEntryModal from './BudgetEntryModal.vue'
 import { useCategoriesStore } from '../../stores/categories'
@@ -11,6 +13,7 @@ import { useTransactionsStore } from '../../stores/transactions'
 import { useAmountInBase } from '../../composables/useAmountInBase'
 import { useCategoryBudgets } from '../../composables/useCategoryBudgets'
 import { useCountUp } from '../../composables/useCountUp'
+import { useReorder } from '../../composables/useReorder'
 import { budgetProgress, monthKey, monthKeyFromTimestamp } from '../../utils/budget'
 import { formatMoney } from '../../utils/format'
 import { resolveCategoryCurrency } from '../../utils/currencies'
@@ -51,6 +54,13 @@ const baseCurrency = useAmountInBase()
 const categoryBudgets = useCategoryBudgets(baseCurrency)
 
 const children = computed(() => (props.category ? categories.childrenOf(props.category.id, true) : []))
+// Archived ones keep their place among the others, so they move like the rest.
+const reorder = useReorder<Category>({
+  items: () => children.value,
+  nameOf: (c) => c.name,
+  enabled: () => props.open && !props.readonly,
+  save: categories.reorder,
+})
 const total = computed(() => (props.category ? props.totals[props.category.id] ?? 0 : 0))
 // Counts to the period's new total (swiping the period, an operation added
 // from here); another category's opens on its own figure.
@@ -216,13 +226,15 @@ const remainingLabel = computed(() => {
       <div class="sheet-section">
         <div class="sub-header">
           <span>{{ t('categories.detail.subcategories') }}</span>
-          <button v-if="!readonly" class="link" @click="emit('addSubcategory', category)">{{ t('categories.detail.addSubcategory') }}</button>
+          <button v-if="reorder.active" class="link" @click="reorder.exit()">{{ t('common.done') }}</button>
+          <button v-else-if="!readonly" class="link" @click="emit('addSubcategory', category)">{{ t('categories.detail.addSubcategory') }}</button>
         </div>
         <p v-if="!children.length" class="empty">{{ t('categories.detail.noSubcategories') }}</p>
-        <ul v-else class="sub-list">
+        <TransitionGroup v-else tag="ul" name="sub-item" :css="false" class="sub-list" v-bind="reorder.listProps">
           <li
-            v-for="child in children"
+            v-for="child in reorder.list"
             :key="child.id"
+            :data-reorder-id="child.id"
             class="sub-item"
             :class="{ 'sub-item--static': readonly }"
             @click="!readonly && emit('editSubcategory', child)"
@@ -232,8 +244,12 @@ const remainingLabel = computed(() => {
             <span class="sub-amount" :style="{ color: child.color }">
               {{ formatMoney(totals[child.id] ?? 0, currency) }}
             </span>
+            <button v-if="reorder.active" class="reorder-handle" data-reorder-handle :aria-label="t('reorder.menuTitle', { name: child.name })">
+              <MdiIcon name="mdiDragHorizontalVariant" :size="24" />
+            </button>
           </li>
-        </ul>
+        </TransitionGroup>
+        <ReorderControls :reorder="reorder" in-popup />
       </div>
     </template>
   </Modal>
@@ -288,6 +304,16 @@ const remainingLabel = computed(() => {
   @include hover() {
     background: var(--surface-2);
   }
+}
+
+.sub-item-move {
+  @include transition(transform, var(--dur-base));
+}
+
+/* As tall as the row, and it brings its own space at the sides. */
+.sub-item .reorder-handle {
+  margin-block: -8px;
+  margin-inline: -12px -4px;
 }
 
 .sub-item--static {

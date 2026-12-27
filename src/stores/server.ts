@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   describeRemoteConfigError,
   fetchRemoteConfig,
@@ -79,6 +79,12 @@ export const useServerStore = defineStore('server', () => {
   const mode = ref<ServerMode>('unconfigured')
   const serverUrl = ref<string | null>(null)
   const remoteConfig = ref<RemoteConfig | null>(null)
+  /**
+   * Whether "Фото чека" can work: scanning is POST /api/receipts/scan on
+   * whatever server is connected — meaningless in local mode (no server at
+   * all), and off if that server never got a GEMINI_API_KEY.
+   */
+  const canScanReceipts = computed(() => mode.value === 'remote' && remoteConfig.value?.features.receiptScanning === true)
   /** True only while App.vue's very first boot decision is still pending — see init(). */
   const initializing = ref(true)
   const connecting = ref(false)
@@ -409,6 +415,7 @@ export const useServerStore = defineStore('server', () => {
     mode,
     serverUrl,
     remoteConfig,
+    canScanReceipts,
     initializing,
     connecting,
     connectError,

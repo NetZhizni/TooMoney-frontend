@@ -93,9 +93,8 @@
 }
 
 /* ---------- Floating action button(s), bottom-right ----------
-   Always rendered inside a `.fab-row` and teleported to <body>: position:fixed
-   only escapes the page transition's `transform` (App.vue animates route roots
-   with it) if the button isn't a descendant of the transformed element. */
+   Rendered by components/common/PageFab.vue, inside a `.fab-row` teleported to
+   <body>, with a `.fab-clearance` at the end of the page's scroll. */
 .fab-row {
   position: fixed;
   right: 24px;
@@ -113,6 +112,24 @@
        sits lower than the nav bar's real (safe-area-inflated) height and its
        bottom half renders underneath the bar on notched iOS PWAs. */
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Room at the end of the page's scroll, so the last item can be scrolled out
+   from under the row: the row's height (PageFab.vue measures it) + how far it
+   stands off the bottom of the scroll area (32px) + 12px of air, less the 18px
+   the page scaffold already leaves there (.view-scroll-content's gap and
+   .view-scroll's padding). */
+.fab-clearance {
+  height: calc(var(--fab-row-height, 56px) + 26px);
+}
+
+@include laptop() {
+  .fab-clearance {
+    /* The scroll area ends at .bottom-nav, which already grows by the iOS
+       home-indicator inset, so it isn't counted here: the row stands about
+       18px above the bar on every phone. */
+    height: calc(var(--fab-row-height, 56px) + 12px);
   }
 }
 
@@ -135,7 +152,7 @@
   transform: scale(0.9);
 }
 
-// Smaller, neutral companion next to the main fab (e.g. "scan receipt"): a
+// Smaller, neutral companion next to the main fab (the page's "⋯"): a
 // surface-colored circle with a primary-text glyph, so it reads in both themes
 // (a --text-secondary fill with a white glyph was nearly invisible in dark).
 .fab--secondary {
@@ -143,6 +160,16 @@
   height: 46px;
   background: var(--surface);
   color: var(--text-primary);
+}
+
+// With a label: ends a mode of the page ("Done" while a list is being put in order).
+.fab--label {
+  gap: 8px;
+  width: auto;
+  padding: 0 24px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-callout);
+  font-weight: 600;
 }
 
 /* ---------- Press feedback for tappable rows and tiles ---------- */

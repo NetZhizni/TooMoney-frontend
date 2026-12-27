@@ -18,16 +18,17 @@
   import { useBaseCurrency } from '../composables/useBaseCurrency'
   import { useLatestRun } from '../composables/useLatestRun'
   import { useLongPress } from '../composables/useLongPress'
+  import { usePageMode } from '../composables/usePageMode'
   import { useTransactionActions } from '../composables/useTransactionActions'
   import { requestPeriodTransition } from '../composables/usePeriodTransition'
   import IconCircle from '../components/common/IconCircle.vue'
   import OptionListModal, { type ListOption } from '../components/common/OptionListModal.vue'
   import MdiIcon from '../components/common/MdiIcon.vue'
   import OwnerAvatar from '../components/common/OwnerAvatar.vue'
+  import PageFab, { type PageAction } from '../components/common/PageFab.vue'
   import OperationsFilterModal, {
     type OperationsFilters,
   } from '../components/transactions/OperationsFilterModal.vue'
-  import ReceiptCaptureModal from '../components/transactions/ReceiptCaptureModal.vue'
   import ReceiptGroupCard from '../components/transactions/ReceiptGroupCard.vue'
   import RecurringDueBanner from '../components/recurring/RecurringDueBanner.vue'
   import { useReceiptsStore } from '../stores/receipts'
@@ -447,11 +448,6 @@
     return `${rowSign(t)}${formatMoney(s.amount, s.currency, { currencyDisplay: s.currencyDisplay })}`
   }
 
-  function openCreate() {
-    popups.openTransactionForm({
-      presetCategoryId: filterCategoryId.value ?? undefined,
-    })
-  }
   function openEdit(t: Transaction) {
     popups.openTransactionForm({ transaction: t })
   }
@@ -523,8 +519,7 @@
         transactionActions.addToExchange(tx)
         break
       case 'select':
-        selectMode.value = true
-        selectedIds.value = new Set([tx.id])
+        startSelecting([tx.id])
         break
       case 'delete':
         transactionActions.remove(tx)
@@ -802,10 +797,18 @@
   const selectMode = ref(false)
   const selectedIds = ref<Set<string>>(new Set())
 
-  function toggleSelectMode() {
-    selectMode.value = !selectMode.value
+  function startSelecting(ids: string[] = []) {
+    selectMode.value = true
+    selectedIds.value = new Set(ids)
+  }
+  function stopSelecting() {
+    selectMode.value = false
     selectedIds.value = new Set()
   }
+  usePageMode(selectMode, stopSelecting)
+  watch(readOnly, (isReadOnly) => {
+    if (isReadOnly) stopSelecting()
+  })
 
   function toggleSelect(t: Transaction) {
     if (!isMergeable(t)) return
@@ -826,6 +829,7 @@
   const mergeProblem = computed(() => mergeBlocker(selectedTransactions.value))
   const canMerge = computed(() => mergeProblem.value === null)
 
+  /** Why the choice can't be merged yet, said above the buttons. */
   const mergeHint = computed(() => {
     switch (mergeProblem.value) {
       case 'tooFew':
@@ -835,11 +839,14 @@
       case 'notExchange':
         return t('transactions.ops.exchangeRule')
       default:
-        return t(mergeKind(selectedTransactions.value) === 'exchange' ? 'transactions.ops.mergeExchange' : 'transactions.ops.merge', {
-          count: selectedIds.value.size,
-        })
+        return null
     }
   })
+  const mergeLabel = computed(() =>
+    t(mergeKind(selectedTransactions.value) === 'exchange' ? 'transactions.ops.mergeExchange' : 'transactions.ops.merge', {
+      count: selectedIds.value.size,
+    }),
+  )
 
   const merging = ref(false)
   async function mergeSelected() {
@@ -876,40 +883,20 @@
           if (t.receiptId !== receiptId) await transactions.update(t.id, { receiptId })
         }
       })
-      toggleSelectMode()
+      stopSelecting()
     } finally {
       merging.value = false
     }
   }
 
-  // ---------- Скан чека ----------
-  // "Фото чека" веде в той самий ReceiptEditModal, що й "Редагувати чек" (див.
-  // popups.ts's receiptEdit) — лише з `scanFile` замість `receiptId`/
-  // `seedTransaction`, щоб рахунок/дата/склад операцій виглядали й поводились
-  // однаково незалежно від того, звідки чек узявся.
+  // ---------- Меню "⋯" ----------
+  const actions = computed<PageAction[]>(() => [
+    { label: t('transactions.ops.filters'), icon: 'mdiTune', run: openFilters },
+    { label: t('transactions.ops.mergeOperations'), icon: 'mdiCheckboxMultipleMarkedOutline', run: () => startSelecting() },
+  ])
 
-  // Scanning is POST /api/receipts/scan on whatever server is connected
-  // (see backend/src/util/gemini.js) — meaningless in local mode (no
-  // server at all) and hidden if the connected server never got a
-  // GEMINI_API_KEY (see server.remoteConfig.features.receiptScanning,
-  // fetched from GET /api/config/public).
-  const canScanReceipts = computed(() => server.mode === 'remote' && server.remoteConfig?.features.receiptScanning === true)
-
-  const showReceiptCapture = ref(false)
-
-  function openReceiptCapture() {
-    showReceiptCapture.value = true
-  }
-  // `picked` fires from inside a native `paste` event on ReceiptCaptureModal's
-  // own contenteditable paste target — closing it and opening ReceiptEditModal
-  // in the very same synchronous tick coalesces both Teleport/Transition
-  // updates into one Vue flush and can crash the patcher (observed as "Cannot
-  // read properties of null (reading 'emitsOptions')"). Awaiting nextTick lets
-  // the capture modal's close fully flush first.
-  async function onReceiptPicked(file: File) {
-    showReceiptCapture.value = false
-    await nextTick()
-    popups.openReceiptEdit({ scanFile: file })
+  function openFilters() {
+    showFilterModal.value = true
   }
 
   // ---------- Ярлики застосунку ----------
@@ -924,7 +911,7 @@
     await router.replace({ query: {} })
     if (readOnly.value) return
     if (action === 'scan') {
-      if (canScanReceipts.value) openReceiptCapture()
+      if (server.canScanReceipts) popups.openReceiptCapture('camera')
       return
     }
     popups.openTransactionForm({ presetType: action })
@@ -934,7 +921,11 @@
 <template>
   <RecurringDueBanner />
 
-  <div class="filter-row">
+  <!-- What the list is narrowed to. Filters open from the "⋯" menu (PageFab below), or from their chip here. -->
+  <div
+    v-if="filterCategory || filterAccount || filterTag || hasActiveFilters"
+    class="filter-row"
+  >
     <div
       v-if="filterCategory"
       class="filter-chip"
@@ -994,12 +985,17 @@
       v-if="hasActiveFilters"
       class="filter-chip"
     >
-      <MdiIcon
-        name="mdiFilterVariant"
-        :size="16"
-        color="var(--accent)"
-      />
-      <span>{{ t('transactions.ops.filterCountChip', { count: activeFilterCount }) }}</span>
+      <button
+        class="filter-chip-open"
+        @click="openFilters"
+      >
+        <MdiIcon
+          name="mdiFilterVariant"
+          :size="16"
+          color="var(--accent)"
+        />
+        {{ t('transactions.ops.filterCountChip', { count: activeFilterCount }) }}
+      </button>
       <button
         class="clear-filter"
         :aria-label="t('transactions.ops.resetFiltersAria')"
@@ -1008,27 +1004,6 @@
         ✕
       </button>
     </div>
-    <button
-      class="filter-btn"
-      @click="showFilterModal = true"
-    >
-      <MdiIcon
-        name="mdiTune"
-        :size="18"
-      />
-      <span>{{ t('transactions.ops.filters') }}</span>
-    </button>
-    <button
-      v-if="!readOnly"
-      class="filter-btn"
-      @click="toggleSelectMode"
-    >
-      <MdiIcon
-        :name="selectMode ? 'mdiClose' : 'mdiCheckboxMultipleMarkedOutline'"
-        :size="18"
-      />
-      <span>{{ selectMode ? t('common.cancel') : t('transactions.ops.mergeOperations') }}</span>
-    </button>
   </div>
 
   <div class="balance-bar">
@@ -1246,72 +1221,57 @@
     {{ t('transactions.ops.showMoreDays', { total: hiddenDays }) }}
   </button>
 
-  <!-- Reserves scroll room below the last row so the fixed-position
-       .fab-row / .merge-bar never covers the last list items once
-       scrolled to the bottom. -->
-  <div
-    v-if="!readOnly"
-    class="fab-clearance"
-    aria-hidden="true"
-  ></div>
-
-  <!-- Teleported to <body>: position:fixed only escapes the page-transition's
-       transform (App.vue animates route roots with `transform`) if the fab
-       isn't a descendant of the transformed element — otherwise that
-       transform makes it fixed's containing block, and the fab briefly
-       renders at the transformed box's edges before snapping to its real
-       viewport-fixed spot once the transition ends. -->
-  <Teleport to="body">
-    <template v-if="selectMode">
-      <div class="fab-row merge-bar">
-        <span class="merge-count">{{ t('transactions.ops.selectedCount', { count: selectedIds.size }) }}</span>
+  <PageFab
+    :actions="actions"
+    :preset-category-id="filterCategoryId ?? undefined"
+  >
+    <!-- Another profile is only looked at: nothing to add, but the filters work there too. -->
+    <button
+      v-if="readOnly"
+      class="fab fab--secondary"
+      :aria-label="t('transactions.ops.filters')"
+      @click="openFilters"
+    >
+      <MdiIcon
+        name="mdiTune"
+        :size="22"
+      />
+    </button>
+    <div
+      v-else-if="selectMode"
+      class="merge-bar"
+    >
+      <p
+        v-if="mergeHint"
+        class="merge-hint"
+        role="status"
+      >
+        {{ mergeHint }}
+      </p>
+      <div class="btn-row">
         <button
           type="button"
-          class="btn btn-primary merge-btn"
+          class="btn btn-secondary"
+          @click="stopSelecting"
+        >
+          {{ t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
           :disabled="!canMerge || merging"
           @click="mergeSelected"
         >
-          {{ mergeHint }}
+          {{ mergeLabel }}
         </button>
       </div>
-    </template>
-    <template v-else-if="!readOnly">
-      <div class="fab-row">
-        <button
-          v-if="canScanReceipts"
-          class="fab fab--secondary"
-          :aria-label="t('transactions.ops.scanReceiptAria')"
-          @click="openReceiptCapture"
-        >
-          <MdiIcon
-            name="mdiCameraOutline"
-            :size="22"
-          />
-        </button>
-        <button
-          class="fab"
-          :aria-label="t('transactions.ops.addOperationAria')"
-          @click="openCreate"
-        >
-          <MdiIcon
-            name="mdiPlus"
-            :size="26"
-          />
-        </button>
-      </div>
-    </template>
-  </Teleport>
+    </div>
+  </PageFab>
 
   <OperationsFilterModal
     :open="showFilterModal"
     v-model="filters"
     @close="showFilterModal = false"
-  />
-
-  <ReceiptCaptureModal
-    :open="showReceiptCapture"
-    @close="showReceiptCapture = false"
-    @picked="onReceiptPicked"
   />
 
   <OptionListModal
@@ -1345,18 +1305,15 @@
     width: fit-content;
   }
 
-  .filter-btn {
+  .filter-chip-open {
     display: flex;
     align-items: center;
-    gap: 6px;
-    background: var(--surface);
+    gap: 8px;
+    padding: 0 0 0 4px;
     border: none;
-    border-radius: var(--radius-pill);
-    padding: 8px 14px;
-    box-shadow: var(--shadow-sm);
-    font-size: var(--fs-footnote);
-    font-weight: 600;
-    color: var(--text-secondary);
+    background: none;
+    color: inherit;
+    font: inherit;
     cursor: pointer;
   }
 
@@ -1552,48 +1509,25 @@
     margin-top: 16px;
   }
 
-  /* Reserves scroll room below the last row for the .fab-clearance div
-   rendered right after the list — see the template comment there. Desktop
-   (fine pointer) leaves it at 0: .fab-row/.merge-bar sit low enough there
-   not to matter. It only grows for the mobile/touch layout, sized for
-   .fab-row's own footprint (both fabs sit side by side now, one row tall). */
-  .fab-clearance {
-    height: 0;
-  }
-
-  @include laptop() {
-    .fab-clearance {
-      /* .fab-row's own bottom offset + its height (the taller, 56px fab) +
-       a bit of breathing room, inflated for the iOS safe-area exactly like
-       .fab-row/.merge-bar. */
-      height: calc(60px + env(safe-area-inset-bottom, 0px));
-    }
-  }
-
-  /* .fab-row / .fab / .fab--secondary are global (styles/_buttons.scss).
-   .merge-bar reuses the .fab-row anchor, so the merge confirmation appears
-   exactly where the fab buttons were instead of a full-width bar. */
+  /* In the floating buttons' place (PageFab.vue), with the reason why the
+   choice can't be merged yet above them. */
   .merge-bar {
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    gap: 8px;
+    width: 320px;
+    max-width: calc(100vw - 48px);
     background: var(--surface);
     border-radius: var(--radius-md);
     padding: 10px;
     box-shadow: var(--shadow-md);
-    z-index: 15;
   }
 
-  .merge-count {
-    flex: 1;
-    font-size: var(--fs-body);
-    font-weight: 600;
+  .merge-hint {
+    margin: 0;
+    font-size: var(--fs-footnote);
+    text-align: center;
+    text-wrap: balance;
     color: var(--text-secondary);
-  }
-
-  .merge-btn {
-    flex-shrink: 0;
-    /* No forced nowrap: canMerge=false swaps the label for a full sentence
-     (see mergeHint) that needs to wrap inside this now content-sized bar. */
   }
 </style>

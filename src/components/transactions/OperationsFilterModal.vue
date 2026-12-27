@@ -62,8 +62,8 @@ const TYPE_OPTIONS: Array<{ value: TransactionType; labelKey: MessageKey }> = [
   { value: 'transfer', labelKey: 'transactions.form.typeTransfer' },
 ]
 
-// Both kinds (expense + income) — operations aren't scoped to one kind.
-const topCategories = categories.topLevel()
+// Both kinds — operations aren't scoped to one. One after the other: each has an order of its own.
+const topCategories = computed(() => [...categories.topLevel('expense'), ...categories.topLevel('income')])
 
 // Archived tags stay filterable (finding a finished trip's operations is
 // exactly what one is still good for), just listed after the active ones.

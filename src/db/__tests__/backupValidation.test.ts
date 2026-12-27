@@ -7,14 +7,14 @@ vi.mock('../sync', () => sync)
 vi.mock('../../api/http', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('../../i18n', () => ({ t: (key: string) => key }))
 vi.mock('../../utils/download', () => ({ downloadFile: vi.fn() }))
-vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ uid: 'u' }) }))
+vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ uid: 'u', profile: { email: 'me@example.com' } }) }))
 vi.mock('../../stores/viewAs', () => ({ useViewAsStore: () => ({ isReadOnly: false }) }))
 vi.mock('../../stores/categories', () => ({ useCategoriesStore: () => ({}) }))
 vi.mock('../../stores/tags', () => ({ useTagsStore: () => ({}) }))
 vi.mock('../../stores/templates', () => ({ useTemplatesStore: () => ({}) }))
 vi.mock('../../stores/settings', () => ({ useSettingsStore: () => ({}) }))
 
-import { importData, mergeData, validateBackup, type BackupPayload } from '../backup'
+import { importData, mergeBackupFile, mergeData, validateBackup, type BackupPayload } from '../backup'
 
 const T = new Date(2026, 0, 15).getTime()
 
@@ -80,5 +80,48 @@ describe('restoring a file that fails the checks', () => {
 
     expect(sync.atomically).not.toHaveBeenCalled()
     expect(sync.putAndQueue).not.toHaveBeenCalled()
+  })
+})
+
+describe('importing accounts', () => {
+  test('keeps the order the user gave them, whatever order the file lists them in', async () => {
+    sync.atomically.mockImplementationOnce((write: () => Promise<void>) => write())
+    const backup = broken((p) => {
+      const [account] = p.accounts
+      p.accounts = [
+        { ...account, id: 'a1', name: 'Third', order: 2048 },
+        { ...account, id: 'a2', name: 'First', order: -1024 },
+        { ...account, id: 'a3', name: 'Second', order: 0 },
+      ]
+    }) as BackupPayload
+
+    await mergeData(backup)
+
+    const [, , accounts] = sync.putAndQueue.mock.calls.find(([entity]) => entity === 'accounts')!
+    expect(accounts.map((a: { name: string; order: number }) => [a.name, a.order])).toEqual([['First', 0], ['Second', 1], ['Third', 2]])
+  })
+})
+
+describe('importing one member’s part of a family backup', () => {
+  test('keeps the order of the family’s categories', async () => {
+    sync.atomically.mockImplementationOnce((write: () => Promise<void>) => write())
+    const family = broken((p) => {
+      const [category] = p.categories
+      p.version = 'family-1'
+      p.users = [{ id: 'u', email: 'Me@example.com' }]
+      p.receipts = []
+      p.tags = []
+      p.transactions = []
+      p.categories = [
+        { ...category, id: 'c1', name: 'Third', order: 2048 },
+        { ...category, id: 'c2', name: 'First', order: -1024 },
+        { ...category, id: 'c3', name: 'Second', order: 0 },
+      ]
+    })
+
+    await mergeBackupFile(family)
+
+    const categories = sync.putAndQueue.mock.calls.filter(([entity]) => entity === 'categories').flatMap(([, , rows]) => rows)
+    expect(categories.map((c: { name: string; order: number }) => [c.name, c.order])).toEqual([['First', 0], ['Second', 1], ['Third', 2]])
   })
 })

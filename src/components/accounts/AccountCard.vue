@@ -13,7 +13,8 @@ import type { Account, Profile } from '../../types/models'
 // `owner` is set only in "view as all" (see stores/viewAs.ts), where this
 // list mixes accounts from every family member — badges whose account each
 // card is. Left unset the rest of the time, since there's only one owner in view.
-const props = defineProps<{ account: Account; balance: number; pending?: boolean; readonly?: boolean; owner?: Profile | null }>()
+// `reordering` adds the handle to drag the card by (see composables/useReorder.ts).
+const props = defineProps<{ account: Account; balance: number; pending?: boolean; readonly?: boolean; owner?: Profile | null; reordering?: boolean }>()
 defineEmits<{ click: [] }>()
 
 const typeLabel = computed(() => accountTypeLabel(props.account.type, props.balance))
@@ -63,6 +64,9 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
         <span class="goal-pct">{{ t('accounts.goal.percent', { pct: goalPercent }) }}</span>
       </span>
     </button>
+    <span v-if="reordering" class="reorder-handle" data-reorder-handle>
+      <MdiIcon name="mdiDragHorizontalVariant" :size="24" />
+    </span>
   </div>
 </template>
 
@@ -89,6 +93,11 @@ const money = (amount: number) => formatMoney(amount, props.account.currency, { 
   cursor: pointer;
   text-align: left;
   color: inherit;
+}
+
+/* The handle brings its own space. */
+.card-main:not(:last-child) {
+  padding-right: 0;
 }
 
 .meta {

@@ -11,10 +11,13 @@ import { useAuthStore } from '../stores/auth'
 import { useAmountInBase } from '../composables/useAmountInBase'
 import { useCategoryBudgets, type CategoryBudgetFigures } from '../composables/useCategoryBudgets'
 import { useCountUp } from '../composables/useCountUp'
+import { useReorder } from '../composables/useReorder'
 import Segmented from '../components/common/Segmented.vue'
 import CategoryBudgetIcon from '../components/categories/CategoryBudgetIcon.vue'
 import BudgetEntryModal from '../components/categories/BudgetEntryModal.vue'
 import MdiIcon from '../components/common/MdiIcon.vue'
+import PageFab from '../components/common/PageFab.vue'
+import ReorderControls from '../components/common/ReorderControls.vue'
 import { budgetAmountIn, monthKey, monthKeyFromTimestamp, parseMonthKey, shiftMonthKey } from '../utils/budget'
 import { endOfDay, formatMoney, MONTHS_GENITIVE } from '../utils/format'
 import { elapsedShare, pace } from '../utils/budgetPace'
@@ -188,7 +191,6 @@ function rowFor(c: Category): BudgetRow {
 
 interface KindSection {
   kind: CategoryKind
-  rows: BudgetRow[]
   plannedTotal: number
   actualTotal: number
   remaining: number
@@ -196,17 +198,13 @@ interface KindSection {
 }
 
 // Totals are in the shown currency (amountShown, rolledTotals), so they're
-// plain sums whatever currency each row's budget is in. Every category of
-// the kind gets a row — no more a separate compact grid for ones with
-// nothing tracked yet (see CategoryTile.vue for that pattern instead, used
-// on the Categories page).
+// plain sums whatever currency each row's budget is in.
 function buildSection(kind: CategoryKind, list: Category[]): KindSection {
   const plannedTotal = list.reduce((s, c) => s + plannedShown(c.id), 0)
   const actualTotal = list.reduce((s, c) => s + (rolledTotals.value[c.id] ?? 0), 0)
   const remaining = plannedTotal - actualTotal
   return {
     kind,
-    rows: list.map(rowFor),
     plannedTotal,
     actualTotal,
     remaining,
@@ -214,9 +212,21 @@ function buildSection(kind: CategoryKind, list: Category[]): KindSection {
   }
 }
 
-const activeSection = computed<KindSection>(() =>
-  buildSection(kind.value, kind.value === 'expense' ? expenseCategories.value : incomeCategories.value),
-)
+const activeCategories = computed(() => (kind.value === 'expense' ? expenseCategories.value : incomeCategories.value))
+const activeSection = computed<KindSection>(() => buildSection(kind.value, activeCategories.value))
+
+// The rows are in the categories' own order, the family's one: putting them
+// in order here is putting the Categories page in order.
+const reorder = useReorder<Category>({
+  items: () => activeCategories.value,
+  nameOf: (c) => c.name,
+  enabled: () => !readOnly.value,
+  save: categories.reorder,
+})
+// Every category of the kind gets a row — no more a separate compact grid for
+// ones with nothing tracked yet (see CategoryTile.vue for that pattern
+// instead, used on the Categories page).
+const rows = computed(() => reorder.list.map(rowFor))
 
 // A page-wide "planned income vs. planned expenses" summary, shown above the
 // Витрати/Доходи toggle (not inside it) so it stays visible whichever side
@@ -309,12 +319,14 @@ function openEntry(c: Category) {
         </div>
       </div>
 
-      <p v-if="!activeSection.rows.length" class="empty">{{ t('transactions.picker.noCategories') }}</p>
+      <p v-if="!rows.length" class="empty">{{ t('transactions.picker.noCategories') }}</p>
 
-      <ul v-else class="budget-rows">
+      <!-- Only a move is animated (:css="false" leaves the rest at once): a kind's rows come and go with the whole panel. -->
+      <TransitionGroup v-else tag="ul" name="budget-row" :css="false" class="budget-rows" v-bind="reorder.listProps">
         <li
-          v-for="row in activeSection.rows"
+          v-for="row in rows"
           :key="row.category.id"
+          :data-reorder-id="row.category.id"
           class="budget-row"
           :class="{ 'budget-row--static': readOnly || !editMonthKey }"
           @click="!readOnly && editMonthKey && openEntry(row.category)"
@@ -340,10 +352,16 @@ function openEntry(c: Category) {
               <span class="row-caption">{{ !readOnly && editMonthKey ? t('budget.setAmount') : '—' }}</span>
             </template>
           </div>
+          <button v-if="reorder.active" class="reorder-handle" data-reorder-handle :aria-label="t('reorder.menuTitle', { name: row.category.name })">
+            <MdiIcon name="mdiDragHorizontalVariant" :size="24" />
+          </button>
         </li>
-      </ul>
+      </TransitionGroup>
+      <ReorderControls :reorder="reorder" />
     </div>
   </Segmented>
+
+  <PageFab v-if="!readOnly" :actions="[]" :reorder="reorder" :reorder-note="t('reorder.shared')" :preset-type="kind" />
 
   <BudgetEntryModal :open="showEntry" :category="activeCategory" :month="editMonthKey" @close="showEntry = false" />
 </template>
@@ -476,6 +494,15 @@ function openEntry(c: Category) {
 
 .budget-row:active {
   transform: scale(var(--press-scale));
+}
+
+.budget-row-move {
+  @include transition(transform, var(--dur-base));
+}
+
+/* As tall as the card, and it brings its own space at the sides. */
+.budget-row .reorder-handle {
+  margin: -10px -12px;
 }
 
 .budget-row--static {

@@ -48,7 +48,7 @@ function buildForm() {
   const tpl = props.template
   return {
     type: (tpl?.type ?? 'expense') as TransactionType,
-    accountId: tpl?.accountId ?? accounts.active[0]?.id ?? '',
+    accountId: tpl?.accountId ?? accounts.defaultId ?? '',
     toAccountId: tpl?.toAccountId ?? '',
     categoryId: tpl?.categoryId ?? '',
     subcategoryId: tpl?.subcategoryId ?? '',

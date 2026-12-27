@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import Modal from './Modal.vue'
 import MdiIcon from './MdiIcon.vue'
 
@@ -11,6 +12,7 @@ import MdiIcon from './MdiIcon.vue'
  * the option's name instead of this component needing to know how to render one.
  * As an action menu (an operation's long-press menu), options carry a leading
  * `icon`, and `danger` marks a destructive one (delete) in --expense.
+ * Neighbours with the same `group` go together under it as a heading.
  */
 export interface ListOption {
   value: string
@@ -19,10 +21,21 @@ export interface ListOption {
   /** An @mdi/js export name ('mdiPencilOutline'), drawn before the label. */
   icon?: string
   danger?: boolean
+  group?: string
 }
 
 const props = defineProps<{ open: boolean; title: string; options: ListOption[]; selected: string; top?: boolean }>()
 const emit = defineEmits<{ close: []; select: [string] }>()
+
+const sections = computed(() => {
+  const all: { group?: string; options: ListOption[] }[] = []
+  for (const option of props.options) {
+    const last = all[all.length - 1]
+    if (last && last.group === option.group) last.options.push(option)
+    else all.push({ group: option.group, options: [option] })
+  }
+  return all
+})
 
 function choose(value: string) {
   emit('select', value)
@@ -32,25 +45,39 @@ function choose(value: string) {
 
 <template>
   <Modal :open="open" :title="title" :top="top" @close="emit('close')">
-    <button
-      v-for="opt in options"
-      :key="opt.value"
-      class="option-row"
-      :class="{ selected: opt.value === props.selected, danger: opt.danger }"
-      @click="choose(opt.value)"
-    >
-      <MdiIcon v-if="opt.icon" :name="opt.icon" :size="20" class="option-icon" />
-      <span class="option-text">
-        <span class="option-label">{{ opt.label }}</span>
-        <span v-if="opt.sublabel" class="option-sub">{{ opt.sublabel }}</span>
-      </span>
-      <MdiIcon v-if="opt.value === props.selected" name="mdiCheck" :size="18" color="var(--accent)" />
-    </button>
+    <div v-for="(section, index) in sections" :key="index" class="option-section" :role="section.group ? 'group' : undefined" :aria-label="section.group">
+      <p v-if="section.group" class="group-label" aria-hidden="true">{{ section.group }}</p>
+      <button
+        v-for="opt in section.options"
+        :key="opt.value"
+        class="option-row"
+        :class="{ selected: opt.value === props.selected, danger: opt.danger }"
+        @click="choose(opt.value)"
+      >
+        <MdiIcon v-if="opt.icon" :name="opt.icon" :size="20" class="option-icon" />
+        <span class="option-text">
+          <span class="option-label">{{ opt.label }}</span>
+          <span v-if="opt.sublabel" class="option-sub">{{ opt.sublabel }}</span>
+        </span>
+        <MdiIcon v-if="opt.value === props.selected" name="mdiCheck" :size="18" color="var(--accent)" />
+      </button>
+    </div>
   </Modal>
 </template>
 
 <style lang="scss" scoped>
-/* .option-row / .option-label / .option-sub are global (styles/_content.scss). */
+/* .option-row / .option-label / .option-sub and .group-label are global (styles/_content.scss). */
+.option-section + .option-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* In line with the options' own 8px, icon slot included. */
+.group-label {
+  margin: 0 12px 4px;
+}
+
 .option-text {
   flex: 1;
   min-width: 0;

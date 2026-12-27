@@ -88,7 +88,12 @@ export function useSyncedCollection<T extends { id: string }>(entity: SyncableEn
 
   /** Optimistic local write (create or update — Dexie `put` is an upsert) + queue for the API, atomically (see putAndQueue). */
   async function put(record: T): Promise<void> {
-    await putAndQueue(entity, useAuthStore().uid, [record])
+    await putManyLocal([record])
+  }
+
+  /** Bulk variant of put: one Dexie write, so the liveQuery re-runs once however many records changed. */
+  async function putManyLocal(records: T[]): Promise<void> {
+    await putAndQueue(entity, useAuthStore().uid, records)
   }
 
   /**
@@ -114,5 +119,5 @@ export function useSyncedCollection<T extends { id: string }>(entity: SyncableEn
     await deleteAndQueue(entity, useAuthStore().uid, ids)
   }
 
-  return { all, loaded, load, stop, reset, put, removeLocal, removeManyLocal, pendingIds, isPending }
+  return { all, loaded, load, stop, reset, put, putManyLocal, removeLocal, removeManyLocal, pendingIds, isPending }
 }

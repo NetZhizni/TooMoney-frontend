@@ -81,6 +81,19 @@ textarea {
   display: none;
 }
 
+// In the page for screen readers only (a status line, a file input behind a button).
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ---------- Page scaffold: header row + scrolling body, content capped at 600px ---------- */
 .view {
   position: relative;

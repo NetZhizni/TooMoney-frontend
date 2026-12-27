@@ -386,7 +386,8 @@ function extractPersonalSlice(family: FamilyBackupPayload, oldOwnerId: string): 
     version: 1,
     exportedAt: family.exportedAt,
     accounts: family.accounts.filter((a) => a.ownerId === oldOwnerId),
-    categories: [...family.categories, ...extraCategories],
+    // By `order`, as a personal export has them: the family's file has them by id, and they're numbered anew on import.
+    categories: [...[...family.categories].sort((a, b) => a.order - b.order), ...extraCategories],
     transactions,
     templates: family.templates.filter((tpl) => tpl.ownerId === oldOwnerId),
     budgets: family.budgets.filter((b) => b.ownerId === oldOwnerId),
@@ -705,7 +706,8 @@ async function applyBackup(payload: BackupPayload, ownerId: string): Promise<voi
   const sourceOwnerId =
     dominantOwnerId([...payload.accounts, ...payload.transactions, ...payload.templates, ...payload.budgets, ...payloadReceipts]) ??
     ownerId
-  const accountsToImport = payload.accounts.filter((a) => a.ownerId === sourceOwnerId)
+  // By `order`: the file has them by id, and they're numbered anew below.
+  const accountsToImport = payload.accounts.filter((a) => a.ownerId === sourceOwnerId).sort((a, b) => a.order - b.order)
   const transactionsToImport = payload.transactions.filter((tx) => tx.ownerId === sourceOwnerId)
   const templatesToImport = payload.templates.filter((rec) => rec.ownerId === sourceOwnerId)
   const budgetsToImport = payload.budgets.filter((b) => b.ownerId === sourceOwnerId)

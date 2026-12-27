@@ -3,6 +3,7 @@ import { putAndQueue, pullEntity } from './sync'
 import { DEFAULT_EXPENSE_CATEGORY_DEFS, DEFAULT_INCOME_CATEGORY_DEFS } from './defaultCategories'
 import http from '../api/http'
 import { newId } from '../utils/id'
+import { ORDER_STEP } from '../utils/reorder'
 import { t } from '../i18n'
 import { getChosenBaseCurrency } from '../utils/baseCurrencyChoice'
 import type { Category } from '../types/models'
@@ -20,7 +21,7 @@ import type { Category } from '../types/models'
 function buildDefaultCategories(ownerId: string): Category[] {
   const now = Date.now()
   const categories: Category[] = []
-  DEFAULT_EXPENSE_CATEGORY_DEFS.forEach((def, order) => {
+  DEFAULT_EXPENSE_CATEGORY_DEFS.forEach((def, index) => {
     categories.push({
       id: newId(),
       ownerId,
@@ -30,12 +31,12 @@ function buildDefaultCategories(ownerId: string): Category[] {
       color: def.color,
       parentId: null,
       archived: false,
-      order,
+      order: index * ORDER_STEP,
       createdAt: now,
       isDefault: true,
     })
   })
-  DEFAULT_INCOME_CATEGORY_DEFS.forEach((def, order) => {
+  DEFAULT_INCOME_CATEGORY_DEFS.forEach((def, index) => {
     categories.push({
       id: newId(),
       ownerId,
@@ -45,7 +46,7 @@ function buildDefaultCategories(ownerId: string): Category[] {
       color: def.color,
       parentId: null,
       archived: false,
-      order,
+      order: index * ORDER_STEP,
       createdAt: now,
       isDefault: true,
     })
