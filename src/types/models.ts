@@ -222,7 +222,9 @@ export interface Receipt {
   // exactly what it was — so none needs migrating.
   currency: string | null
   // The receipt's TOTAL, in `currency`, as printed. Null for a receipt put
-  // together by hand — there's then nothing to check the operations against.
+  // together by hand — there's then nothing to check the operations against —
+  // and for an exchange, whose operations are all transfers (see
+  // utils/exchange.ts).
   total?: number | null
   // What the purchase cost the paying account, in ITS currency: the bank's
   // charge off the statement (or printed on the slip, DCC), or the cash

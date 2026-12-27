@@ -13,6 +13,7 @@
   import ActionToast from './components/common/ActionToast.vue'
   import SyncIssuesToast from './components/layout/SyncIssuesToast.vue'
   import TransactionFormModal from './components/transactions/TransactionFormModal.vue'
+  import ExchangeModal from './components/transactions/ExchangeModal.vue'
   import ReceiptEditModal from './components/transactions/ReceiptEditModal.vue'
   import ConfirmDialog from './components/common/ConfirmDialog.vue'
   import { seedDefaultsIfEmpty } from './db/seed'
@@ -39,6 +40,7 @@
   import { pageTransitionName } from './composables/usePageTransition'
   import { useTransactionActions } from './composables/useTransactionActions'
   import type { TransactionDuplicatePreset } from './utils/transactionDuplicate'
+  import type { ExchangeStart } from './utils/exchange'
   import { t, hasChosenLocale } from './i18n'
   import { hasChosenBaseCurrency } from './utils/baseCurrencyChoice'
 
@@ -88,6 +90,13 @@
     const tx = popups.transactionForm.transaction
     if (!tx) return
     void transactionActions.afterClose(popups.closeTransactionForm, () => transactionActions.addToReceipt(tx))
+  }
+
+  // "Обмін" from the transaction form, on a transfer: a saved one or, with
+  // what's been entered of it so far, one still being created. Saved only on
+  // the exchange's own "Save".
+  function handleToExchangeRequest(start: ExchangeStart) {
+    void transactionActions.afterClose(popups.closeTransactionForm, () => popups.openExchange({ start }))
   }
 
   // "Дублювати" from the transaction form — instead of writing a copy
@@ -420,6 +429,7 @@
     @duplicate-requested="handleDuplicateRequest"
     @deleted="handleTransactionDeleteRequest"
     @add-to-receipt="handleAddToReceiptRequest"
+    @to-exchange="handleToExchangeRequest"
   />
 
   <ReceiptEditModal
@@ -428,6 +438,13 @@
     :seed-transaction="popups.receiptEdit.seedTransaction"
     :scan-file="popups.receiptEdit.scanFile"
     @close="popups.closeReceiptEdit()"
+  />
+
+  <ExchangeModal
+    :open="popups.exchange.open"
+    :receipt-id="popups.exchange.receiptId"
+    :start="popups.exchange.start"
+    @close="popups.closeExchange()"
   />
 
   <ConfirmDialog

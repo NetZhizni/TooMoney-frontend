@@ -3,6 +3,16 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- An exchange can have several amounts on one side, such as $500 and ₴4,000 given for a single €550. Start it with "Exchange in several amounts" in a new transfer, or with "Exchange" in a saved one. The single amount is divided between the others at the day's rate, and any share can be corrected by hand. Balances stay exact, and nothing counts as an expense or an income.
+- An exchange has its own card in the operations list, with the difference from the day's rate. Removing an amount from it keeps the transfer, and deleting the whole exchange can be undone.
+- Transfers that are already saved can be merged into an exchange when they share an account and a day.
+
+### Changed
+- "Merge into receipt" is now "Merge transactions": transfers alone become an exchange, and anything with a purchase becomes a receipt.
+
 ## [1.2.2] - 2026-12-21
 
 ### Fixed

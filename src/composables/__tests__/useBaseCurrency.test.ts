@@ -70,6 +70,18 @@ test('uses today’s rate as a stand-in while the day’s own is loading', async
   expect(base.toBase(100, 'USD', JAN_15)).toBeCloseTo(4200)
 })
 
+test('a rate asked for by itself has no stand-in: null until the day’s own is in, and when there is none', async () => {
+  const base = useBaseCurrency()
+  base.toBase(1, 'USD')
+  await settle()
+
+  expect(base.rateOn('USD', 'UAH', JAN_15)).toBeNull()
+  await settle()
+  expect(base.rateOn('USD', 'UAH', JAN_15)).toBeCloseTo(42)
+  expect(base.rateOn('EUR', 'EUR', JAN_15)).toBe(1)
+  expect(base.rateOn('XXX', 'UAH', JAN_15)).toBeNull()
+})
+
 test('switching the base currency needs no new fetches', async () => {
   const base = useBaseCurrency()
   base.toBase(1, 'USD', JAN_15)

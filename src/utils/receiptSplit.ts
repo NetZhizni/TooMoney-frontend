@@ -19,7 +19,8 @@ export function roundToCurrency(amount: number, currency: string): number {
 // than any currency's minor unit, so a line like 5.89 is exact.
 const LINE_SCALE = 10_000
 
-function toUnits(value: number, scale: number): bigint {
+/** `value` in whole units of 1/`scale`. */
+export function toUnits(value: number, scale: number): bigint {
   return BigInt(Math.round(value * scale))
 }
 
@@ -35,12 +36,41 @@ function floorDiv(n: bigint, d: bigint): [bigint, bigint] {
 }
 
 /**
+ * Divides `amount` (minor units) between rows in proportion to their
+ * weights, by the largest remainder method: every share is rounded down,
+ * then the units left over go to the rows that lost the most to rounding, so
+ * the shares add up to `amount` exactly. All zero when the weights add up
+ * to nothing.
+ */
+export function shareOut(amount: bigint, weights: bigint[]): bigint[] {
+  const divisor = weights.reduce((sum, units) => sum + units, 0n)
+  if (divisor <= 0n) return weights.map(() => 0n)
+  const shares: bigint[] = []
+  const remainders: bigint[] = []
+  for (const units of weights) {
+    const [q, r] = floorDiv(units * amount, divisor)
+    shares.push(q)
+    remainders.push(r)
+  }
+  // The weights add up to `divisor`, so the exact shares add up to `amount`,
+  // and rounding each one down leaves fewer units short than there are rows.
+  let leftover = Number(amount - shares.reduce((sum, q) => sum + q, 0n))
+  const byRemainder = weights
+    .map((_, i) => i)
+    .sort((a, b) => (remainders[b] > remainders[a] ? 1 : remainders[b] < remainders[a] ? -1 : a - b))
+  for (const i of byRemainder) {
+    if (leftover <= 0) break
+    shares[i] += 1n
+    leftover--
+  }
+  return shares
+}
+
+/**
  * Splits `charged` (in the account's currency) across a receipt's `lines`
  * (in the receipt's currency; a refund is negative) in proportion to each
- * line's price, by the largest remainder method in the account currency's
- * minor units: every share is rounded down, then the cents left over go to
- * the lines that lost the most to rounding. The shares plus `unallocated`
- * always add up to `charged` exactly.
+ * line's price, in the account currency's minor units (see shareOut). The
+ * shares plus `unallocated` always add up to `charged` exactly.
  *
  * The divisor is the receipt's TOTAL, not the sum of the lines, so a line
  * that isn't there never makes the others dearer:
@@ -74,27 +104,7 @@ export function splitCharged(
     return { shares: lines.map(() => 0), unallocated: Number(chargedMinor) / scale }
   }
 
-  const floors: bigint[] = []
-  const remainders: bigint[] = []
-  for (const units of rows) {
-    const [q, r] = floorDiv(units * chargedMinor, divisor)
-    floors.push(q)
-    remainders.push(r)
-  }
-  // The rows add up to `divisor`, so their exact shares add up to
-  // `chargedMinor`, and rounding each one down leaves fewer cents short
-  // than there are rows.
-  let leftover = Number(chargedMinor - floors.reduce((sum, q) => sum + q, 0n))
-  const byRemainder = rows
-    .map((_, i) => i)
-    .sort((a, b) => (remainders[b] > remainders[a] ? 1 : remainders[b] < remainders[a] ? -1 : a - b))
-  for (const i of byRemainder) {
-    if (leftover <= 0) break
-    floors[i] += 1n
-    leftover--
-  }
-
-  const sharesMinor = floors.slice(0, lines.length)
+  const sharesMinor = shareOut(chargedMinor, rows).slice(0, lines.length)
   const allocated = sharesMinor.reduce((sum, q) => sum + q, 0n)
   return {
     shares: sharesMinor.map((q) => Number(q) / scale),

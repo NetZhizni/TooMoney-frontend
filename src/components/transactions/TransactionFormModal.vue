@@ -39,7 +39,8 @@ import { recentCategorySideCurrencies, recordedCategorySideCurrency } from '../.
 import { currencyChoices } from '../../utils/currencies'
 import { useFavoriteCurrenciesStore } from '../../stores/favoriteCurrencies'
 import CurrencyPickerModal from '../layout/CurrencyPickerModal.vue'
-import { TRANSFER_CATEGORY_COLOR } from '../../utils/transferAnalytics'
+import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON, isCrossProfileTransfer } from '../../utils/transferAnalytics'
+import { exchangeOf, type ExchangeStart } from '../../utils/exchange'
 import { duplicatePresetFrom, type TransactionDuplicatePreset } from '../../utils/transactionDuplicate'
 import { recurrenceLabel } from '../../utils/recurrence'
 import { t } from '../../i18n'
@@ -113,6 +114,8 @@ const emit = defineEmits<{
   // й відкрив іншу (чи ту саму, наново) вже в режимі створення.
   duplicateRequested: [TransactionDuplicatePreset]
   addToReceipt: []
+  // "Обмін" на переказі — збереженому чи ще не створеному (див. toExchange).
+  toExchange: [ExchangeStart]
   draftSaved: [{ type: 'expense' | 'income'; note: string | null; amount: number; categoryId: string; subcategoryId: string | null }]
 }>()
 
@@ -172,6 +175,42 @@ const locallyDetached = ref(false)
 const lockedReceiptId = computed(() => props.transaction?.receiptId ?? props.presetReceiptId ?? null)
 const lockedByReceipt = computed(() => !locallyDetached.value && (!!lockedReceiptId.value || !!props.deferSave))
 const lockedReceipt = computed(() => (lockedReceiptId.value ? allReceiptsStore.byId(lockedReceiptId.value) ?? null : null))
+
+// In an exchange (see utils/exchange.ts) rather than a receipt: both of the
+// transfer's accounts are the exchange's to set, not only the first.
+const lockedByExchange = computed(
+  () =>
+    lockedByReceipt.value &&
+    !!lockedReceiptId.value &&
+    exchangeOf(lockedReceipt.value, transactions.all.filter((tx) => tx.receiptId === lockedReceiptId.value)) !== null,
+)
+const lockHint = computed(() => {
+  const named = lockedReceipt.value?.merchant ? ` «${lockedReceipt.value.merchant}»` : ''
+  return lockedByExchange.value ? t('transactions.form.exchangeLockHint', { name: named }) : t('transactions.form.receiptLockHint', { merchant: named })
+})
+
+// A transfer between the user's own accounts can be one of several amounts
+// changed at once: "Обмін" goes on from what's entered here.
+const canExchange = computed(
+  () =>
+    form.type === 'transfer' &&
+    !lockedByReceipt.value &&
+    !props.occurrence &&
+    !(props.transaction && isCrossProfileTransfer(props.transaction)) &&
+    (!destAccount.value || destAccount.value.ownerId === authStore.uid),
+)
+function toExchange() {
+  emit('toExchange', {
+    txId: props.transaction?.id ?? null,
+    accountId: form.accountId,
+    toAccountId: form.toAccountId,
+    amount: form.amount ?? null,
+    // For a new one, the second amount may be no more than the day's rate's
+    // guess for this one amount: the whole sum received is asked for instead.
+    toAmount: props.transaction ? ((isDualCurrency.value ? form.toAmount : form.amount) ?? null) : null,
+    date: dateKeyToTimestamp(form.date || dateKey(Date.now()), props.transaction?.date ?? Date.now()),
+  })
+}
 
 async function detachFromReceipt() {
   if (!props.transaction) return
@@ -712,6 +751,7 @@ function openFromPicker() {
   showAccountPicker.value = 'from'
 }
 function openToPicker() {
+  if (lockedByExchange.value) return
   if (form.type === 'transfer') showAccountPicker.value = 'to'
   else showCategoryPicker.value = true
 }
@@ -1004,8 +1044,8 @@ function handleDuplicate() {
     />
 
     <div v-if="lockedByReceipt" class="receipt-lock-hint">
-      <MdiIcon name="mdiReceiptTextOutline" :size="14" color="var(--text-muted)" />
-      <span>{{ t('transactions.form.receiptLockHint', { merchant: lockedReceipt?.merchant ? ` «${lockedReceipt.merchant}»` : '' }) }}</span>
+      <MdiIcon :name="lockedByExchange ? TRANSFER_CATEGORY_ICON : 'mdiReceiptTextOutline'" :size="14" color="var(--text-muted)" />
+      <span>{{ lockHint }}</span>
     </div>
 
     <div class="op-header">
@@ -1018,7 +1058,7 @@ function handleDuplicate() {
           <span class="op-value">{{ fromName }}</span>
         </span>
       </button>
-      <button type="button" class="op-half" :class="{ placeholder: !toColor }" :style="toColor ? { background: toColor } : undefined" @click="openToPicker">
+      <button type="button" class="op-half" :class="{ placeholder: !toColor, locked: lockedByExchange }" :style="toColor ? { background: toColor } : undefined" @click="openToPicker">
         <span class="op-icon-bubble">
           <MdiIcon :name="toIcon" :size="19" :color="toColor" />
         </span>
@@ -1028,6 +1068,11 @@ function handleDuplicate() {
         </span>
       </button>
     </div>
+
+    <button v-if="canExchange && !isEdit" type="button" class="chip exchange-chip" @click="toExchange">
+      <MdiIcon :name="TRANSFER_CATEGORY_ICON" :size="16" />
+      {{ t('exchange.several') }}
+    </button>
 
     <div v-if="form.type !== 'transfer' && subcategories.length" class="chip-scroller scrollbar-none">
       <button
@@ -1125,9 +1170,9 @@ function handleDuplicate() {
       <template v-if="!disableAddToReceipt">
         <!-- Already in a receipt — the same action that used to live as a text
              link in .receipt-lock-hint above; this is now the one place to
-             trigger it. Not in a receipt (and not a transfer, which doesn't
-             fit a receipt at all) — the opposite: offer to start a new one
-             (see App.vue's handleAddToReceiptRequest). -->
+             trigger it. Not in one — the opposite: offer to start a new
+             receipt, or with a transfer a new exchange (see App.vue's
+             handleAddToReceiptRequest, handleToExchangeRequest). -->
         <button v-if="lockedByReceipt" class="footer-btn" @click="detachFromReceipt">
           <MdiIcon name="mdiLinkOff" :size="20" />
           {{ t('transactions.form.detach') }}
@@ -1135,6 +1180,10 @@ function handleDuplicate() {
         <button v-else-if="form.type !== 'transfer'" class="footer-btn" @click="emit('addToReceipt')">
           <MdiIcon name="mdiReceiptTextPlusOutline" :size="20" />
           {{ t('transactions.form.addToReceipt') }}
+        </button>
+        <button v-else-if="canExchange" class="footer-btn" @click="toExchange">
+          <MdiIcon :name="TRANSFER_CATEGORY_ICON" :size="20" />
+          {{ t('exchange.title') }}
         </button>
       </template>
       <button class="footer-btn" @click="handleDuplicate">
@@ -1384,6 +1433,11 @@ function handleDuplicate() {
 
 .date-row {
   margin-top: 10px;
+}
+
+/* "Обмін кількома сумами", under the accounts of a new transfer. */
+.exchange-chip {
+  margin-bottom: 10px;
 }
 
 .receipt-lock-hint {

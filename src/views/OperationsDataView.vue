@@ -31,17 +31,20 @@
   import ReceiptGroupCard from '../components/transactions/ReceiptGroupCard.vue'
   import RecurringDueBanner from '../components/recurring/RecurringDueBanner.vue'
   import { useReceiptsStore } from '../stores/receipts'
-  import { formatMoney, formatMoneyApprox, dateFromKey, endOfDay, dayHeader, dayMonthLong, type CurrencyDisplayStyle } from '../utils/format'
+  import { formatMoney, formatMoneyApprox, formatPercentDelta, dateFromKey, endOfDay, dayHeader, dayMonthLong, type CurrencyDisplayStyle } from '../utils/format'
   import { resolveCategoryCurrency } from '../utils/currencies'
   import { nativeSignedAmount, signedAmountInCurrency, toAmountCurrency } from '../utils/transactionAmounts'
   import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../utils/transferAnalytics'
   import { transferRowParts } from '../utils/transferRow'
-  import { isMergeable as isMergeableTx, mergeBlocker } from '../utils/receiptMerge'
+  import { isMergeable as isMergeableTx, mergeBlocker, mergeKind } from '../utils/receiptMerge'
+  import { exchangeGain, exchangeLeg, exchangeOf, exchangeShape, inEntryOrder, type ExchangeShape, type Money } from '../utils/exchange'
+  import { roundMoney } from '../utils/money'
+  import { atomically } from '../db/sync'
   import { currencyFractionDigits, receiptShortfall } from '../utils/receiptSplit'
   import { DUR_BASE_MS, DUR_EMPHASIS_MS, prefersReducedMotion } from '../utils/motion'
   import { parseLaunchAction } from '../utils/launchAction'
   import { t } from '../i18n'
-  import type { Profile, Transaction } from '../types/models'
+  import type { Profile, Receipt, Transaction } from '../types/models'
 
   const transactions = useTransactionsStore()
   const accounts = useAccountsStore()
@@ -492,7 +495,8 @@
       options.push({ value: 'duplicate', label: t('transactions.form.duplicate'), icon: 'mdiContentDuplicate' })
       if (tx.receiptId) options.push({ value: 'receipt', label: t('receipts.editTitle'), icon: 'mdiReceiptTextOutline' })
       else if (tx.type !== 'transfer') options.push({ value: 'receipt', label: t('transactions.form.addToReceipt'), icon: 'mdiReceiptTextPlusOutline' })
-      if (isMergeable(tx)) options.push({ value: 'select', label: t('transactions.ops.mergeIntoReceipt'), icon: 'mdiCheckboxMultipleMarkedOutline' })
+      else if (exchangeShape([tx])) options.push({ value: 'exchange', label: t('exchange.several'), icon: TRANSFER_CATEGORY_ICON })
+      if (isMergeable(tx)) options.push({ value: 'select', label: t('transactions.ops.mergeOperations'), icon: 'mdiCheckboxMultipleMarkedOutline' })
     }
     options.push({ value: 'delete', label: t('common.delete'), icon: 'mdiTrashCanOutline', danger: true })
     return options
@@ -514,6 +518,9 @@
         break
       case 'receipt':
         transactionActions.addToReceipt(tx)
+        break
+      case 'exchange':
+        transactionActions.addToExchange(tx)
         break
       case 'select':
         selectMode.value = true
@@ -647,10 +654,75 @@
   // Через popups store (не локальний ref) — той самий примірник, який
   // TransactionFormModal's "Додати в чек" відкриває з App.vue, щоб обидва шляхи
   // (клік по картці чека тут, чи кнопка в формі операції з будь-якої сторінки)
-  // вели в один Modal.
+  // вели в один Modal. Обмін відкриває свій (ExchangeModal.vue).
   function openReceiptEdit(id: string) {
-    popups.openReceiptEdit({ receiptId: id })
+    transactionActions.openGroup(id)
   }
+
+  // ---------- Обмін ----------
+  // The groups that are an exchange, not a receipt (see utils/exchange.ts),
+  // each with all of its transfers — the whole scoped list, not just what
+  // the filters leave on screen.
+  const exchanges = computed(() => {
+    const byGroup = new Map<string, Transaction[]>()
+    const receiptIds = new Set<string>()
+    for (const tx of transactions.all) {
+      if (!tx.receiptId || receiptIds.has(tx.receiptId)) continue
+      if (tx.type !== 'transfer') {
+        receiptIds.add(tx.receiptId)
+        byGroup.delete(tx.receiptId)
+        continue
+      }
+      const list = byGroup.get(tx.receiptId)
+      if (list) list.push(tx)
+      else byGroup.set(tx.receiptId, [tx])
+    }
+    const result = new Map<string, { shape: ExchangeShape; list: Transaction[] }>()
+    for (const [id, list] of byGroup) {
+      const shape = exchangeOf(allReceipts.byId(id), list)
+      if (shape) result.set(id, { shape, list })
+    }
+    return result
+  })
+
+  /** What an exchange's card shows: its single amount, and how the deal compares with the day's rate. */
+  function exchangeCard(receiptId: string): { amountLabel: string; gainLabel: string | null } | null {
+    const exchange = exchanges.value.get(receiptId)
+    if (!exchange) return null
+    const { shape, list } = exchange
+    const account = allAccounts.byId(shape.sharedId)
+    if (!account) return null
+    const legs = list.map((tx) => exchangeLeg(tx, shape.direction))
+    const single: Money = { amount: roundMoney(legs.reduce((sum, leg) => sum + leg.share, 0), account.currency), currency: account.currency }
+    const several = legs.map((leg) => ({ amount: leg.amount, currency: allAccounts.byId(leg.accountId)?.currency ?? account.currency }))
+    const [given, received] = shape.direction === 'in' ? [several, [single]] : [[single], several]
+    const gain = exchangeGain(given, received, account.currency, (from, to) => baseCurrency.rateOn(from, to, list[0].date))
+    return {
+      amountLabel: formatMoney(single.amount, single.currency, { currencyDisplay: account.currencyDisplay }),
+      gainLabel: gain == null ? null : t('receipts.rateMarkup', { percent: formatPercentDelta(gain) }),
+    }
+  }
+
+  /** The account a group's card names: the receipt's, or the one an exchange's amounts all go into ("→ Готівка €") or come out of. */
+  function groupAccountName(receiptId: string): string | null {
+    const shape = exchanges.value.get(receiptId)?.shape
+    const name = allAccounts.byId(shape?.sharedId ?? allReceipts.byId(receiptId)?.accountId)?.name ?? null
+    if (!shape || !name) return name
+    return shape.direction === 'in' ? `→ ${name}` : `${name} →`
+  }
+
+  // Inside an exchange's card a row is the leg's own account and amount, with
+  // its share of the single amount under it: the shared account is in the header.
+  function groupRowMeta(tx: Transaction) {
+    const meta = rowMeta(tx)
+    const shape = tx.receiptId ? exchanges.value.get(tx.receiptId)?.shape : undefined
+    if (!shape) return meta
+    const account = allAccounts.byId(exchangeLeg(tx, shape.direction).accountId)
+    return { ...meta, icon: account?.icon ?? TRANSFER_CATEGORY_ICON, color: account?.color ?? TRANSFER_CATEGORY_COLOR, square: !!account, title: account?.name ?? '?' }
+  }
+  const legSecond = (tx: Transaction) => !!tx.receiptId && exchanges.value.get(tx.receiptId)?.shape.direction === 'out' && !!secondaryAmountLabel(tx)
+  const groupPrimaryLabel = (tx: Transaction) => (legSecond(tx) ? secondaryAmountLabel(tx)! : primaryAmountLabel(tx))
+  const groupSecondaryLabel = (tx: Transaction) => (legSecond(tx) ? primaryAmountLabel(tx) : secondaryAmountLabel(tx))
 
   // ---------- Чек: чого бракує до його суми ----------
   // Never stored — counted from every operation of the receipt (the whole
@@ -747,7 +819,8 @@
     transactions.all.filter((t) => selectedIds.value.has(t.id)),
   )
 
-  // Обов'язково: хоч одна покупка, один рахунок, один календарний день (той
+  // Самі перекази — це обмін: усі на один рахунок чи всі з одного, за один
+  // день (див. utils/exchange.ts). Інакше чек: хоч одна покупка, один рахунок, один календарний день (той
   // самий інваріант, що й скан чека застосовує уніфіковано до всіх драфтів —
   // див. ReceiptEditModal.vue), а кожен переказ — з цього рахунку чи на нього.
   const mergeProblem = computed(() => mergeBlocker(selectedTransactions.value))
@@ -759,10 +832,12 @@
         return t('transactions.ops.selectAtLeastTwo')
       case 'accountOrDay':
         return t('transactions.ops.mustShareAccountAndDay')
-      case 'noPurchase':
-        return t('transactions.ops.needsPurchase')
+      case 'notExchange':
+        return t('transactions.ops.exchangeRule')
       default:
-        return t('transactions.ops.merge', { count: selectedIds.value.size })
+        return t(mergeKind(selectedTransactions.value) === 'exchange' ? 'transactions.ops.mergeExchange' : 'transactions.ops.merge', {
+          count: selectedIds.value.size,
+        })
     }
   })
 
@@ -772,28 +847,35 @@
     merging.value = true
     try {
       const sel = selectedTransactions.value
-      // The receipt takes after a purchase, not after its change.
+      // The receipt takes after a purchase, not after its change. An exchange
+      // takes after the account all of its transfers share.
+      const shape = mergeKind(sel) === 'exchange' ? exchangeShape(sel) : null
       const first = sel.find((t) => t.type !== 'transfer') ?? sel[0]
+      const accountId = shape?.sharedId ?? first.accountId
+      const fields = {
+        date: first.date,
+        currency: shape ? (allAccounts.byId(accountId)?.currency ?? first.currency) : first.currency,
+        accountId,
+      }
       // Reuse a solo receipt already in the selection (see isMergeable) instead
       // of always creating a fresh one — keeps whatever merchant name it had
       // rather than silently dropping it. If two DIFFERENT solo receipts end up
       // selected together, the first one wins and the other is left behind
       // empty (harmless — an unreferenced receipt is simply invisible, same as
       // one from a scanned-then-fully-detached photo).
-      const existingReceiptId = (sel.find((t) => t.receiptId && t.type !== 'transfer') ?? sel.find((t) => t.receiptId))?.receiptId ?? null
-      const receiptId =
-        existingReceiptId ??
-        (
-          await receiptsStore.add({
-            merchant: null,
-            date: first.date,
-            currency: first.currency,
-            accountId: first.accountId,
-          })
-        ).id
-      for (const t of sel) {
-        if (t.receiptId !== receiptId) await transactions.update(t.id, { receiptId })
-      }
+      const reused = sel.find((t) => t.receiptId && t.type !== 'transfer') ?? sel.find((t) => t.receiptId)
+      await atomically(async () => {
+        const receiptId = reused?.receiptId ?? (await receiptsStore.add({ merchant: null, ...fields })).id
+        // One taken over from a transfer was about that transfer: its account
+        // and amounts aren't this group's.
+        if (reused?.type === 'transfer') {
+          const reset: Partial<Receipt> = { ...fields, total: null, chargedAmount: null, note: null }
+          await receiptsStore.update(receiptId, reset)
+        }
+        for (const t of sel) {
+          if (t.receiptId !== receiptId) await transactions.update(t.id, { receiptId })
+        }
+      })
       toggleSelectMode()
     } finally {
       merging.value = false
@@ -945,7 +1027,7 @@
         :name="selectMode ? 'mdiClose' : 'mdiCheckboxMultipleMarkedOutline'"
         :size="18"
       />
-      <span>{{ selectMode ? t('common.cancel') : t('transactions.ops.mergeIntoReceipt') }}</span>
+      <span>{{ selectMode ? t('common.cancel') : t('transactions.ops.mergeOperations') }}</span>
     </button>
   </div>
 
@@ -1128,18 +1210,19 @@
           :class="{ 'row--flash': flashKey === row.receiptId }"
           :data-receipt-id="row.receiptId"
           @animationend="onFlashEnd"
-          :items="row.items"
+          :items="exchanges.has(row.receiptId) ? inEntryOrder(row.items) : row.items"
           :merchant="allReceipts.byId(row.receiptId)?.merchant ?? null"
-          :account-name="allAccounts.byId(allReceipts.byId(row.receiptId)?.accountId)?.name ?? null"
+          :account-name="groupAccountName(row.receiptId)"
+          :exchange="exchangeCard(row.receiptId)"
           :owner="
             viewAs.mode === 'all'
               ? (profiles.byId(allReceipts.byId(row.receiptId)?.ownerId) ?? null)
               : null
           "
           :read-only="readOnly"
-          :row-meta="rowMeta"
-          :primary-amount-label="primaryAmountLabel"
-          :secondary-amount-label="secondaryAmountLabel"
+          :row-meta="groupRowMeta"
+          :primary-amount-label="groupPrimaryLabel"
+          :secondary-amount-label="groupSecondaryLabel"
           :is-pending="transactions.isPending"
           :format-net="formatNet"
           :net-of="signedNet"

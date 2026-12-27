@@ -18,7 +18,7 @@ import type { Transaction } from '../../types/models'
  * every OWN operation that already shares the chek's account + calendar day
  * (the same "one account, one day" invariant a scan applies uniformly to its
  * drafts) and isn't already spoken for by another real chek — same
- * eligibility rule as the "Об'єднати в чек" multi-select on the Operations
+ * eligibility rule as the "Об'єднати операції" multi-select on the Operations
  * page (see utils/receiptMerge.ts). Multi-select via checkbox, confirmed at
  * once; ReceiptEditModal decides what to do with the picked ids (attach
  * immediately for an already-existing chek, stage locally for one still being

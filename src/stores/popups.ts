@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, shallowRef } from 'vue'
+import type { ExchangeStart } from '../utils/exchange'
 import type { Transaction, TransactionType } from '../types/models'
 
 /**
@@ -151,6 +152,24 @@ export const usePopupsStore = defineStore('popups', () => {
     receiptEdit.open = false
   }
 
+  // "Обмін" — ExchangeModal.vue: a saved one (`receiptId`, the Receipt row its
+  // transfers are grouped by), or a new one, `start` being the transfer it
+  // was begun from. Here for the same reason as receiptEdit above.
+  const exchange = reactive<{ open: boolean; receiptId: string | null; start: ExchangeStart | null }>({
+    open: false,
+    receiptId: null,
+    start: null,
+  })
+
+  function openExchange(opts: { receiptId?: string | null; start?: ExchangeStart | null } = {}) {
+    exchange.receiptId = opts.receiptId ?? null
+    exchange.start = opts.start ?? null
+    exchange.open = true
+  }
+  function closeExchange() {
+    exchange.open = false
+  }
+
   const confirm = reactive<{
     open: boolean
     title: string
@@ -275,6 +294,9 @@ export const usePopupsStore = defineStore('popups', () => {
     receiptEdit,
     openReceiptEdit,
     closeReceiptEdit,
+    exchange,
+    openExchange,
+    closeExchange,
     confirm,
     confirmDialog,
     choiceDialog,

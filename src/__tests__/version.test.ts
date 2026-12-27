@@ -32,7 +32,7 @@ describe('package version', () => {
   })
 
   it('has its section in CHANGELOG.md, which becomes the release notes', () => {
-    const headings = readFileSync(ROOT + 'CHANGELOG.md', 'utf8').split('\n').filter((line) => line.startsWith('## ['))
+    const headings = readFileSync(ROOT + 'CHANGELOG.md', 'utf8').split(/\r?\n/).filter((line) => line.startsWith('## ['))
     const version = String(pkg.version).replaceAll('.', '\\.')
     expect(headings).toContainEqual(expect.stringMatching(new RegExp(`^## \\[${version}\\] - \\d{4}-\\d{2}-\\d{2}$`)))
   })

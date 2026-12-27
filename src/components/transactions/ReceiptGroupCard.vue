@@ -5,6 +5,7 @@ import MdiIcon from '../common/MdiIcon.vue'
 import OwnerAvatar from '../common/OwnerAvatar.vue'
 import { useTagsStore } from '../../stores/tags'
 import { pluralize } from '../../utils/format'
+import { TRANSFER_CATEGORY_COLOR, TRANSFER_CATEGORY_ICON } from '../../utils/transferAnalytics'
 import { t } from '../../i18n'
 import type { Transaction, Profile } from '../../types/models'
 
@@ -16,6 +17,9 @@ import type { Transaction, Profile } from '../../types/models'
  * навмисно повторює вигляд звичайного `.row` там (той самий IconCircle/
  * owner-badge/pending-badge), просто трохи компактніший — це той самий
  * список, лише вкладений.
+ *
+ * Обмін валют (utils/exchange.ts) — та сама картка: група з самих переказів,
+ * тож замість суми витрат у заголовку стоїть сума обміну (`exchange`).
  */
 const props = defineProps<{
   items: Transaction[]
@@ -46,6 +50,9 @@ const props = defineProps<{
   canAddMissing?: boolean
   // The lines left out when the receipt was saved (Receipt.note).
   missingNames?: string | null
+  // An exchange instead of a receipt: its amount for the header, and how it
+  // compares with the day's rate (null while that isn't known).
+  exchange?: { amountLabel: string; gainLabel: string | null } | null
 }>()
 const emit = defineEmits<{ editItem: [Transaction]; editReceipt: []; addMissing: [] }>()
 
@@ -72,18 +79,21 @@ const itemCountLabel = computed(() =>
   <div class="receipt-card">
     <button type="button" class="receipt-header" @click="!readOnly && emit('editReceipt')">
       <div class="row-icon-wrap">
-        <IconCircle icon="mdiReceiptTextOutline" color="#6c6f7d" :size="44" />
+        <IconCircle v-if="exchange" :icon="TRANSFER_CATEGORY_ICON" :color="TRANSFER_CATEGORY_COLOR" :size="44" />
+        <IconCircle v-else icon="mdiReceiptTextOutline" color="#6c6f7d" :size="44" />
         <span v-if="owner" class="owner-badge">
           <OwnerAvatar :profile="owner" :size="18" />
         </span>
       </div>
       <div class="row-text">
-        <span class="row-title">{{ merchant || t('receipts.fallbackTitle') }}</span>
+        <span class="row-title">{{ merchant || t(exchange ? 'exchange.title' : 'receipts.fallbackTitle') }}</span>
         <span class="row-sub">
-          {{ items.length }} {{ itemCountLabel }}<template v-if="accountName"> · {{ accountName }}</template>
+          {{ items.length }} {{ itemCountLabel }}<template v-if="accountName"> · {{ accountName }}</template
+          ><template v-if="exchange?.gainLabel"> · {{ exchange.gainLabel }}</template>
         </span>
       </div>
-      <span class="row-amount expense">{{ formatNet(total) }}</span>
+      <span v-if="exchange" class="row-amount transfer">{{ exchange.amountLabel }}</span>
+      <span v-else class="row-amount expense">{{ formatNet(total) }}</span>
     </button>
 
     <div class="receipt-items compact-rows">
@@ -147,7 +157,8 @@ const itemCountLabel = computed(() =>
 }
 
 /* Header = a regular operations-list row (row content is global,
-   styles/_content.scss); the receipt total is always money out. */
+   styles/_content.scss); a receipt's total is always money out, an exchange's
+   is money moved. */
 .receipt-header {
   display: flex;
   align-items: center;

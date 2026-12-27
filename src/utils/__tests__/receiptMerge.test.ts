@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { isMergeable, mergeBlocker } from '../receiptMerge'
+import { describe, expect, it, vi } from 'vitest'
+
+// utils/transferAnalytics.ts's label needs i18n, which reaches for the browser (api/http -> window).
+vi.mock('../../i18n', () => ({ t: (key: string) => key }))
+
+import { isMergeable, mergeBlocker, mergeKind } from '../receiptMerge'
 import type { Transaction } from '../../types/models'
 
 const DAY = new Date('2026-12-07T12:00:00').getTime()
@@ -51,8 +55,20 @@ describe('mergeBlocker', () => {
     expect(mergeBlocker([expense])).toBe('tooFew')
   })
 
-  it('needs a purchase — transfers alone are no receipt', () => {
-    expect(mergeBlocker([change, { ...change, id: 't2' }])).toBe('noPurchase')
+  it('makes an exchange of transfers alone, all into one account or all out of it', () => {
+    const usd = tx({ id: 'g1', type: 'transfer', categoryId: undefined, participantIds: ['u'], accountId: 'usd', toAccountId: 'eur' })
+    const uah = { ...usd, id: 'g2', accountId: 'uah' }
+    expect(mergeBlocker([usd, uah])).toBeNull()
+    expect(mergeBlocker([usd, { ...usd, id: 'g3', toAccountId: 'uah' }])).toBeNull()
+    expect(mergeKind([usd, uah])).toBe('exchange')
+    expect(mergeKind([usd, expense])).toBe('receipt')
+  })
+
+  it('makes no exchange of transfers with no account in common, on two days, or to another profile', () => {
+    const usd = tx({ id: 'g1', type: 'transfer', categoryId: undefined, participantIds: ['u'], accountId: 'usd', toAccountId: 'eur' })
+    expect(mergeBlocker([usd, { ...usd, id: 'g2', accountId: 'uah', toAccountId: 'pln' }])).toBe('notExchange')
+    expect(mergeBlocker([usd, { ...usd, id: 'g2', accountId: 'uah', date: DAY + 86_400_000 }])).toBe('notExchange')
+    expect(mergeBlocker([usd, { ...usd, id: 'g2', accountId: 'uah', participantIds: ['u', 'v'] }])).toBe('notExchange')
   })
 
   it('needs one account and one day — a transfer has to leave that account or come into it', () => {

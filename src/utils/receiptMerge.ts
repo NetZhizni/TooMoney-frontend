@@ -1,3 +1,4 @@
+import { exchangeShape } from './exchange'
 import type { Transaction } from '../types/models'
 
 /**
@@ -25,24 +26,29 @@ export function isMergeable(all: Transaction[], t: Transaction): boolean {
   return !t.receiptId || receiptSize(all, t.receiptId) <= 1
 }
 
-export type MergeBlocker = 'tooFew' | 'noPurchase' | 'accountOrDay'
+export type MergeBlocker = 'tooFew' | 'accountOrDay' | 'notExchange'
+
+/** What the selected operations would make: transfers alone are an exchange (see utils/exchange.ts), anything with a purchase a receipt. */
+export function mergeKind(selected: Transaction[]): 'receipt' | 'exchange' {
+  return selected.length > 0 && selected.every((t) => t.type === 'transfer') ? 'exchange' : 'receipt'
+}
 
 /**
- * Why these operations can't become one receipt, or null if they can. At
- * least one purchase (an expense or income) — the receipt takes its account;
- * every purchase on that one account, and everything on one calendar day, the
- * same invariant a scan applies to all of its drafts; and every transfer out
- * of that account (change) or into it (a part paid from elsewhere) — as many
- * as there are.
+ * Why these operations can't become one group, or null if they can.
+ * Everything has to be on one calendar day, the same invariant a scan applies
+ * to all of its drafts. With a purchase (an expense or income) it's a
+ * receipt, which takes the purchase's account: every purchase on that one
+ * account, and every transfer out of it (change) or into it (a part paid from
+ * elsewhere), as many as there are. Transfers alone are an exchange: all of
+ * them into, or all out of, one account.
  */
 export function mergeBlocker(selected: Transaction[]): MergeBlocker | null {
   if (selected.length < 2) return 'tooFew'
+  const day = new Date(selected[0].date).toDateString()
+  const sameDay = selected.every((t) => new Date(t.date).toDateString() === day)
   const purchase = selected.find((t) => t.type !== 'transfer')
-  if (!purchase) return 'noPurchase'
+  if (!purchase) return sameDay && exchangeShape(selected) ? null : 'notExchange'
   const accountId = purchase.accountId
-  const day = new Date(purchase.date).toDateString()
-  const fits = (t: Transaction) =>
-    new Date(t.date).toDateString() === day &&
-    (t.type === 'transfer' ? t.accountId === accountId || t.toAccountId === accountId : t.accountId === accountId)
-  return selected.every(fits) ? null : 'accountOrDay'
+  const fits = (t: Transaction) => (t.type === 'transfer' ? t.accountId === accountId || t.toAccountId === accountId : t.accountId === accountId)
+  return sameDay && selected.every(fits) ? null : 'accountOrDay'
 }

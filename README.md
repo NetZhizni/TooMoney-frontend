@@ -92,6 +92,7 @@ Thousands of icons and brand logos. Search works in all 21 languages of the app,
 **Accounts and transactions**
 - Regular accounts, savings with a goal and a target date, and loans or money lent. Credit limits for cards that can go below zero.
 - Expenses, income and transfers, including between accounts in different currencies and between family members.
+- Currency exchanges settled in several amounts, such as dollars and hryvnias given for one sum in euros, kept together and compared with the day's rate.
 - Categories with subcategories, tags across categories, notes, search across all time and filters.
 - A calculator keypad, and a second amount when the category's currency differs from the account's.
 - Deleted something by mistake? Undo brings it back.

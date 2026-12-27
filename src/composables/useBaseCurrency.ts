@@ -131,6 +131,20 @@ export function useBaseCurrency() {
     return amount
   }
 
+  /**
+   * Units of `to` per unit of `from` on `when`'s day, or null while that
+   * day's rates are loading and when there are none: for a figure about the
+   * rate itself (how far a deal was from it), which a stand-in from another
+   * day, let alone 1:1, would make wrong rather than rough.
+   */
+  function rateOn(from: string, to: string, when: number): number | null {
+    if (from === to) return 1
+    void version.value
+    void ratesRevision.value
+    const snapshot = snapshotFor(snapshotKey(when), snapshotKey(Date.now()))
+    return snapshot ? crossRate(snapshot, from, to) : null
+  }
+
   /** `amount` in `currency` → its equivalent in the current base currency, at `when`'s day rate (today's if omitted). */
   function toBase(amount: number, currency: string, when?: number): number {
     return convert(amount, currency, code.value, when)
@@ -142,5 +156,5 @@ export function useBaseCurrency() {
     return missingPairs.size > 0
   })
 
-  return reactive({ code, toBase, convert, approximate })
+  return reactive({ code, toBase, convert, rateOn, approximate })
 }
